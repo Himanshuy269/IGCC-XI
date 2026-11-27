@@ -33,21 +33,26 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.automirrored.filled.MergeType
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AddAPhoto
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -61,6 +66,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -78,8 +84,11 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.igccxi.domain.model.PlayerProfile
+import com.example.igccxi.domain.repository.MergeResult
+import com.example.igccxi.domain.util.PlayerSimilarityUtils
 import com.example.igccxi.ui.theme.CricketGold
 import com.example.igccxi.ui.theme.CricketGreenPrimary
+import kotlinx.coroutines.launch
 import java.io.File
 import java.util.Locale
 
@@ -202,6 +211,28 @@ fun PlayerAvatar(
 }
 
 /**
+ * Convenient overload for [PlayerAvatar] accepting a nullable [PlayerProfile].
+ */
+@Composable
+fun PlayerAvatar(
+    profile: PlayerProfile?,
+    name: String = profile?.name ?: "",
+    size: Dp = 40.dp,
+    showCameraBadge: Boolean = false,
+    onClick: (() -> Unit)? = null
+) {
+    PlayerAvatar(
+        name = name.ifBlank { profile?.name ?: "" },
+        photoPath = profile?.photoPath,
+        avatarIcon = profile?.avatarIcon,
+        colorHex = profile?.avatarColorHex ?: 0xFF1B5E20,
+        size = size,
+        showCameraBadge = showCameraBadge,
+        onClick = onClick
+    )
+}
+
+/**
  * The rectangle box with name and an option to add/edit profile on the player's name.
  * Directly fulfills the user's specification:
  * "basically it should not be a profile but it should be like a reactangle box with name and a option to add profile on his name, basically row of name and profile"
@@ -213,9 +244,11 @@ fun PlayerProfileRowBox(
     subtitle: String? = null,
     onSelect: (() -> Unit)? = null,
     onAddOrEditProfile: () -> Unit,
+    onMerge: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
     isSelected: Boolean = false,
-    highlightNew: Boolean = false
+    highlightNew: Boolean = false,
+    highlightWarning: Boolean = false
 ) {
     val photoPath = profile?.photoPath
     val avatarIcon = profile?.avatarIcon
@@ -232,6 +265,7 @@ fun PlayerProfileRowBox(
         colors = CardDefaults.cardColors(
             containerColor = when {
                 isSelected -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)
+                highlightWarning -> Color(0xFFFFF8E1)
                 highlightNew -> CricketGreenPrimary.copy(alpha = 0.08f)
                 else -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
             }
@@ -240,6 +274,7 @@ fun PlayerProfileRowBox(
             1.dp,
             when {
                 isSelected -> MaterialTheme.colorScheme.primary
+                highlightWarning -> Color(0xFFFFB300)
                 highlightNew -> CricketGreenPrimary.copy(alpha = 0.4f)
                 else -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
             }
@@ -277,13 +312,33 @@ fun PlayerProfileRowBox(
                 Text(
                     text = subtitle ?: if (hasPhoto) "Saved Player • Profile set" else "Saved Player • Tap 📷 to add photo",
                     fontSize = 11.sp,
-                    color = if (hasPhoto) CricketGreenPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = when {
+                        highlightWarning -> Color(0xFFE65100)
+                        hasPhoto -> CricketGreenPrimary
+                        else -> MaterialTheme.colorScheme.onSurfaceVariant
+                    },
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
             }
 
             Spacer(modifier = Modifier.width(6.dp))
+
+            // Optional "Merge" button to resolve duplicates
+            if (onMerge != null) {
+                IconButton(
+                    onClick = onMerge,
+                    modifier = Modifier.size(32.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.MergeType,
+                        contentDescription = "Merge Duplicate Player",
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+                Spacer(modifier = Modifier.width(4.dp))
+            }
 
             // Dedicated "Option to add/edit profile on his name"
             Surface(
@@ -340,7 +395,7 @@ fun PlayerAutocompleteTextField(
     val focusManager = LocalFocusManager.current
     val query = value.trim()
 
-    // Filter matching player profiles
+    // Filter standard matching player profiles (contains / startsWith)
     val suggestions = remember(query, allProfiles) {
         if (query.isEmpty()) {
             emptyList()
@@ -348,6 +403,15 @@ fun PlayerAutocompleteTextField(
             allProfiles.filter {
                 it.name.contains(query, ignoreCase = true)
             }.take(5)
+        }
+    }
+
+    // Typo / Fuzzy suggestions ("Did you mean?")
+    val typoSuggestions = remember(query, allProfiles) {
+        if (query.length < 3) {
+            emptyList()
+        } else {
+            PlayerSimilarityUtils.findTypoMatches(query, allProfiles, maxMatches = 3)
         }
     }
 
@@ -404,9 +468,58 @@ fun PlayerAutocompleteTextField(
             keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() })
         )
 
+        // One-tap Quick Fix Banner when a likely typo is detected
+        if (exactMatch == null && typoSuggestions.isNotEmpty()) {
+            val topTypo = typoSuggestions.first()
+            Surface(
+                onClick = {
+                    onValueChange(topTypo.name)
+                    focusManager.clearFocus()
+                },
+                shape = RoundedCornerShape(10.dp),
+                color = Color(0xFFFFF3E0),
+                border = BorderStroke(1.dp, Color(0xFFFFB74D)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 4.dp)
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Warning,
+                        contentDescription = null,
+                        tint = Color(0xFFE65100),
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Did you mean \"${topTypo.name}\"?",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFFE65100)
+                        )
+                        Text(
+                            text = "Tap to autofill \"${topTypo.name}\" and keep career stats unified",
+                            fontSize = 10.5.sp,
+                            color = Color(0xFFBF360C)
+                        )
+                    }
+                    Icon(
+                        imageVector = Icons.Default.Check,
+                        contentDescription = "Autofill",
+                        tint = Color(0xFFE65100),
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+            }
+        }
+
         // Suggestion Dropdown List (Rectangle boxes with name and profile)
         AnimatedVisibility(
-            visible = isFocused && query.isNotEmpty() && suggestions.isNotEmpty(),
+            visible = isFocused && query.isNotEmpty() && (suggestions.isNotEmpty() || typoSuggestions.isNotEmpty()),
             enter = fadeIn() + expandVertically(),
             exit = fadeOut() + shrinkVertically()
         ) {
@@ -425,28 +538,62 @@ fun PlayerAutocompleteTextField(
                     modifier = Modifier.padding(8.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Text(
-                        text = "SUGGESTED PLAYERS (TAP TO AUTOFILL)",
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = MaterialTheme.colorScheme.primary,
-                        fontSize = 10.sp,
-                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
-                    )
-
-                    suggestions.forEach { prof ->
-                        PlayerProfileRowBox(
-                            name = prof.name,
-                            profile = prof,
-                            subtitle = "Saved in app • Tap to select",
-                            onSelect = {
-                                onValueChange(prof.name)
-                                focusManager.clearFocus()
-                            },
-                            onAddOrEditProfile = {
-                                onRequestAddProfile(prof.name)
-                            }
+                    // Standard suggestions
+                    if (suggestions.isNotEmpty()) {
+                        Text(
+                            text = "SUGGESTED PLAYERS (TAP TO AUTOFILL)",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = MaterialTheme.colorScheme.primary,
+                            fontSize = 10.sp,
+                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
                         )
+
+                        suggestions.forEach { prof ->
+                            PlayerProfileRowBox(
+                                name = prof.name,
+                                profile = prof,
+                                subtitle = "Saved in app • Tap to select",
+                                onSelect = {
+                                    onValueChange(prof.name)
+                                    focusManager.clearFocus()
+                                },
+                                onAddOrEditProfile = {
+                                    onRequestAddProfile(prof.name)
+                                }
+                            )
+                        }
+                    }
+
+                    // Typo / "Did you mean?" suggestions
+                    if (typoSuggestions.isNotEmpty()) {
+                        if (suggestions.isNotEmpty()) {
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        }
+                        Text(
+                            text = "⚠️ DID YOU MEAN? (SIMILAR SAVED PLAYERS)",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = Color(0xFFE65100),
+                            fontSize = 10.sp,
+                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
+                        )
+
+                        typoSuggestions.forEach { prof ->
+                            PlayerProfileRowBox(
+                                name = prof.name,
+                                profile = prof,
+                                subtitle = "⚠️ Did you mean ${prof.name}? Tap to autofill correct name",
+                                onSelect = {
+                                    onValueChange(prof.name)
+                                    focusManager.clearFocus()
+                                },
+                                onAddOrEditProfile = {
+                                    onRequestAddProfile(prof.name)
+                                },
+                                highlightWarning = true
+                            )
+                        }
                     }
                 }
             }
@@ -455,13 +602,25 @@ fun PlayerAutocompleteTextField(
         // If user entered a name that is not yet saved, show a quick rectangle box to save & add profile
         if (query.isNotEmpty() && exactMatch == null && suggestions.none { it.name.equals(query, ignoreCase = true) }) {
             Spacer(modifier = Modifier.height(4.dp))
+            val warningNote = if (typoSuggestions.isNotEmpty()) {
+                "⚠️ Note: \"${typoSuggestions.first().name}\" already exists • Add anyway?"
+            } else {
+                "New Player • Add profile photo or avatar"
+            }
             PlayerProfileRowBox(
                 name = query,
                 profile = null,
-                subtitle = "New Player • Add profile photo or avatar",
-                onSelect = null,
-                onAddOrEditProfile = { onRequestAddProfile(query) },
-                highlightNew = true
+                subtitle = warningNote,
+                onSelect = {
+                    onValueChange(query)
+                    onRequestAddProfile(query)
+                },
+                onAddOrEditProfile = {
+                    onValueChange(query)
+                    onRequestAddProfile(query)
+                },
+                highlightNew = typoSuggestions.isEmpty(),
+                highlightWarning = typoSuggestions.isNotEmpty()
             )
         }
     }
@@ -607,6 +766,7 @@ fun AddProfilePhotoDialog(
 /**
  * Full directory dialog allowing the user to view all stored players in the app,
  * see their rectangle boxes with name and profile, and add/edit profiles anytime.
+ * Also offers a one-tap option to merge duplicate players and fix typos.
  */
 @Composable
 fun PlayerProfilesDirectoryDialog(
@@ -614,12 +774,15 @@ fun PlayerProfilesDirectoryDialog(
     onDismiss: () -> Unit,
     profiles: List<PlayerProfile>,
     onRequestAddProfile: (playerName: String) -> Unit,
-    onAddNewPlayer: (String) -> Unit
+    onAddNewPlayer: (String) -> Unit,
+    onMergeProfiles: (suspend (primaryPlayer: String, duplicatePlayer: String) -> MergeResult)? = null
 ) {
     if (!isOpen) return
 
     var searchQuery by remember { mutableStateOf("") }
     var newPlayerName by remember { mutableStateOf("") }
+    var showMergeDialog by remember { mutableStateOf(false) }
+    var initialDuplicateForMerge by remember { mutableStateOf<String?>(null) }
 
     val filtered = remember(searchQuery, profiles) {
         if (searchQuery.trim().isEmpty()) profiles
@@ -652,6 +815,27 @@ fun PlayerProfilesDirectoryDialog(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
+                // Merge Profiles Header Button (if merge capability provided and at least 2 players exist)
+                if (onMergeProfiles != null && profiles.size >= 2) {
+                    OutlinedButton(
+                        onClick = {
+                            initialDuplicateForMerge = null
+                            showMergeDialog = true
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(10.dp),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f),
+                            contentColor = MaterialTheme.colorScheme.primary
+                        ),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f))
+                    ) {
+                        Icon(Icons.AutoMirrored.Filled.MergeType, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Merge Duplicate Players (Fix Typos)", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                    }
+                }
+
                 // Search bar
                 OutlinedTextField(
                     value = searchQuery,
@@ -679,15 +863,19 @@ fun PlayerProfilesDirectoryDialog(
                     Spacer(modifier = Modifier.width(6.dp))
                     Button(
                         onClick = {
-                            if (newPlayerName.trim().isNotEmpty()) {
-                                onAddNewPlayer(newPlayerName.trim())
+                            val nameToAdd = newPlayerName.trim()
+                            if (nameToAdd.isNotEmpty()) {
+                                onAddNewPlayer(nameToAdd)
+                                onRequestAddProfile(nameToAdd)
                                 newPlayerName = ""
                             }
                         },
                         enabled = newPlayerName.trim().isNotEmpty(),
                         shape = RoundedCornerShape(10.dp)
                     ) {
-                        Icon(Icons.Default.Add, contentDescription = "Add")
+                        Icon(Icons.Default.Add, contentDescription = "Add", modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Add")
                     }
                 }
 
@@ -718,7 +906,13 @@ fun PlayerProfilesDirectoryDialog(
                             PlayerProfileRowBox(
                                 name = prof.name,
                                 profile = prof,
-                                onAddOrEditProfile = { onRequestAddProfile(prof.name) }
+                                onAddOrEditProfile = { onRequestAddProfile(prof.name) },
+                                onMerge = if (onMergeProfiles != null && profiles.size >= 2) {
+                                    {
+                                        initialDuplicateForMerge = prof.name
+                                        showMergeDialog = true
+                                    }
+                                } else null
                             )
                         }
                     }
@@ -728,6 +922,305 @@ fun PlayerProfilesDirectoryDialog(
         confirmButton = {
             TextButton(onClick = onDismiss) {
                 Text("Done")
+            }
+        }
+    )
+
+    // Sub-dialog: Merge Player Profiles
+    if (showMergeDialog && onMergeProfiles != null) {
+        MergePlayersDialog(
+            isOpen = true,
+            onDismiss = {
+                showMergeDialog = false
+                initialDuplicateForMerge = null
+            },
+            profiles = profiles,
+            initialDuplicatePlayer = initialDuplicateForMerge,
+            onConfirmMerge = onMergeProfiles
+        )
+    }
+}
+
+/**
+ * Dedicated dialog allowing users to select a duplicate player and a canonical target player,
+ * merging them and updating all historical scorecards across the app.
+ */
+@Composable
+fun MergePlayersDialog(
+    isOpen: Boolean,
+    onDismiss: () -> Unit,
+    profiles: List<PlayerProfile>,
+    initialDuplicatePlayer: String? = null,
+    onConfirmMerge: suspend (primaryPlayer: String, duplicatePlayer: String) -> MergeResult
+) {
+    if (!isOpen) return
+
+    val coroutineScope = rememberCoroutineScope()
+    var duplicatePlayerName by remember { mutableStateOf(initialDuplicatePlayer ?: "") }
+    var primaryPlayerName by remember { mutableStateOf("") }
+    var duplicateSearch by remember { mutableStateOf("") }
+    var primarySearch by remember { mutableStateOf("") }
+    var isSelectingDuplicate by remember { mutableStateOf(initialDuplicatePlayer.isNullOrBlank()) }
+    var isSelectingPrimary by remember { mutableStateOf(false) }
+
+    var isMerging by remember { mutableStateOf(false) }
+    var mergeResult by remember { mutableStateOf<MergeResult?>(null) }
+    var errorText by remember { mutableStateOf<String?>(null) }
+
+    val duplicateProfile = remember(duplicatePlayerName, profiles) {
+        profiles.find { it.name.equals(duplicatePlayerName, ignoreCase = true) }
+    }
+    val primaryProfile = remember(primaryPlayerName, profiles) {
+        profiles.find { it.name.equals(primaryPlayerName, ignoreCase = true) }
+    }
+
+    AlertDialog(
+        onDismissRequest = { if (!isMerging) onDismiss() },
+        title = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.MergeType,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(22.dp)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = "Merge Player Profiles",
+                    fontWeight = FontWeight.Black,
+                    fontSize = 17.sp
+                )
+            }
+        },
+        text = {
+            if (mergeResult != null) {
+                val res = mergeResult!!
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.CheckCircle,
+                        contentDescription = null,
+                        tint = CricketGreenPrimary,
+                        modifier = Modifier.size(48.dp)
+                    )
+                    Text(
+                        text = "Profiles Merged Successfully!",
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 16.sp,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = res.message,
+                        fontSize = 13.sp,
+                        lineHeight = 18.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = "All career runs, wickets, and past match scorecards for '${res.duplicatePlayer}' have been unified into '${res.primaryPlayer}'.",
+                            fontSize = 12.sp,
+                            modifier = Modifier.padding(10.dp),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            } else {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        text = "Fix misspelled names (e.g., merge 'Suny' into 'Sunny'). All past scorecards and career stats will be combined into the primary player.",
+                        fontSize = 12.sp,
+                        lineHeight = 17.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+
+                    // Card 1: Duplicate Player (To Remove)
+                    Column {
+                        Text(
+                            text = "1. DUPLICATE PLAYER (TO BE REMOVED & MERGED)",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.error,
+                            fontSize = 10.sp
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        if (duplicateProfile != null && !isSelectingDuplicate) {
+                            PlayerProfileRowBox(
+                                name = duplicateProfile.name,
+                                profile = duplicateProfile,
+                                subtitle = "Will be removed • Tap to change",
+                                onSelect = { isSelectingDuplicate = true },
+                                onAddOrEditProfile = { isSelectingDuplicate = true }
+                            )
+                        } else {
+                            OutlinedTextField(
+                                value = duplicateSearch,
+                                onValueChange = { duplicateSearch = it },
+                                placeholder = { Text("Search typo / duplicate player...") },
+                                singleLine = true,
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            val dupMatches = profiles.filter {
+                                duplicateSearch.isEmpty() || it.name.contains(duplicateSearch, ignoreCase = true)
+                            }.take(3)
+                            LazyColumn(
+                                modifier = Modifier.heightIn(max = 130.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                items(dupMatches, key = { it.id }) { p ->
+                                    PlayerProfileRowBox(
+                                        name = p.name,
+                                        profile = p,
+                                        subtitle = "Tap to select as duplicate",
+                                        onSelect = {
+                                            duplicatePlayerName = p.name
+                                            isSelectingDuplicate = false
+                                            duplicateSearch = ""
+                                        },
+                                        onAddOrEditProfile = {}
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    // Direction Arrow
+                    Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+
+                    // Card 2: Primary Player (To Keep)
+                    Column {
+                        Text(
+                            text = "2. PRIMARY PLAYER (KEEP THIS PROFILE)",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = CricketGreenPrimary,
+                            fontSize = 10.sp
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        if (primaryProfile != null && !isSelectingPrimary) {
+                            PlayerProfileRowBox(
+                                name = primaryProfile.name,
+                                profile = primaryProfile,
+                                subtitle = "Will keep this name & inherit stats • Tap to change",
+                                onSelect = { isSelectingPrimary = true },
+                                onAddOrEditProfile = { isSelectingPrimary = true }
+                            )
+                        } else {
+                            OutlinedTextField(
+                                value = primarySearch,
+                                onValueChange = { primarySearch = it },
+                                placeholder = { Text("Search correct primary player...") },
+                                singleLine = true,
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            val primMatches = profiles.filter {
+                                (primarySearch.isEmpty() || it.name.contains(primarySearch, ignoreCase = true)) &&
+                                !it.name.equals(duplicatePlayerName, ignoreCase = true)
+                            }.take(3)
+                            LazyColumn(
+                                modifier = Modifier.heightIn(max = 130.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                items(primMatches, key = { it.id }) { p ->
+                                    PlayerProfileRowBox(
+                                        name = p.name,
+                                        profile = p,
+                                        subtitle = "Tap to select as primary",
+                                        onSelect = {
+                                            primaryPlayerName = p.name
+                                            isSelectingPrimary = false
+                                            primarySearch = ""
+                                        },
+                                        onAddOrEditProfile = {}
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    if (errorText != null) {
+                        Text(
+                            text = errorText!!,
+                            color = MaterialTheme.colorScheme.error,
+                            fontSize = 11.sp
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            if (mergeResult != null) {
+                Button(onClick = onDismiss, shape = RoundedCornerShape(10.dp)) {
+                    Text("Done")
+                }
+            } else {
+                val canMerge = duplicatePlayerName.isNotBlank() &&
+                        primaryPlayerName.isNotBlank() &&
+                        !duplicatePlayerName.equals(primaryPlayerName, ignoreCase = true) &&
+                        !isMerging
+
+                Button(
+                    onClick = {
+                        if (canMerge) {
+                            coroutineScope.launch {
+                                isMerging = true
+                                errorText = null
+                                try {
+                                    val res = onConfirmMerge(primaryPlayerName, duplicatePlayerName)
+                                    if (res.success) {
+                                        mergeResult = res
+                                    } else {
+                                        errorText = res.message
+                                    }
+                                } catch (e: Exception) {
+                                    errorText = e.message ?: "Failed to merge profiles"
+                                } finally {
+                                    isMerging = false
+                                }
+                            }
+                        }
+                    },
+                    enabled = canMerge,
+                    shape = RoundedCornerShape(10.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
+                ) {
+                    if (isMerging) {
+                        CircularProgressIndicator(
+                            color = MaterialTheme.colorScheme.onPrimary,
+                            modifier = Modifier.size(16.dp),
+                            strokeWidth = 2.dp
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Merging...")
+                    } else {
+                        Text("Confirm & Merge", fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        },
+        dismissButton = {
+            if (mergeResult == null && !isMerging) {
+                TextButton(onClick = onDismiss) {
+                    Text("Cancel")
+                }
             }
         }
     )

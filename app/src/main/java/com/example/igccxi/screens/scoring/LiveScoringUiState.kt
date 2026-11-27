@@ -17,5 +17,7 @@ data class LiveScoringUiState(
     val errorMessage: String? = null,
     val allProfiles: List<PlayerProfile> = emptyList(),
     val editingProfileForPlayer: String? = null,
-    val showProfilesDirectory: Boolean = false
+    val showProfilesDirectory: Boolean = false,
+    val showRetireHurtDialog: Boolean = false,
+    val retireHurtDefaultBatterId: String? = null
 )

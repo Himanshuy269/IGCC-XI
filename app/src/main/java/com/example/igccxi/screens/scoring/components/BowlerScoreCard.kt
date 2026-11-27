@@ -81,10 +81,11 @@ fun BowlerScoreCard(
                             photoPath = bowlerProfile?.photoPath,
                             avatarIcon = bowlerProfile?.avatarIcon,
                             colorHex = bowlerProfile?.avatarColorHex ?: 0xFF1B5E20,
-                            size = 22.dp,
+                            size = 36.dp,
+                            showCameraBadge = true,
                             onClick = if (onProfileClick != null) { { onProfileClick(bowlerRawName) } } else null
                         )
-                        Spacer(modifier = Modifier.width(5.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
                     }
                     Text(
                         text = bowlerRawName,

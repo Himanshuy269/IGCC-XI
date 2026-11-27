@@ -1187,3 +1187,48 @@ private fun FeatureBullet(
         }
     }
 }
+
+/**
+ * Help & Gully Cricket Rules dialog displayed from sidebar or info actions.
+ */
+@Composable
+fun CricketRulesDialog(
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                text = "IGCC XI Cricket Guide",
+                fontWeight = FontWeight.Black,
+                fontSize = 18.sp
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                FeatureBullet(
+                    icon = Icons.Default.People,
+                    title = "Gully Cricket Rules (X Players = X Wickets)",
+                    description = "Each team gets full X wickets. When X-1 wickets fall, the lone batsman continues batting alone until all-out."
+                )
+                FeatureBullet(
+                    icon = Icons.Default.SportsCricket,
+                    title = "Ball-by-Ball Live Scoring",
+                    description = "Real-time striker & non-striker tracking, automatic bowler changes after each over, and wide/no-ball extras."
+                )
+                FeatureBullet(
+                    icon = Icons.Default.CalendarMonth,
+                    title = "Official PDF Scorecards",
+                    description = "Export complete scorecards with full batting cards, bowling figures, and fall of wickets."
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Got it", fontWeight = FontWeight.Bold)
+            }
+        },
+        shape = RoundedCornerShape(18.dp),
+        containerColor = MaterialTheme.colorScheme.surface
+    )
+}

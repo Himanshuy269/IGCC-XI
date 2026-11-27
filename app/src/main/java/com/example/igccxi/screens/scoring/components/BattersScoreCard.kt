@@ -1,4 +1,4 @@
-package com.example.igccxi.screens.scoring.components
+﻿package com.example.igccxi.screens.scoring.components
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -56,7 +56,8 @@ fun BattersScoreCard(
     onEditStriker: (() -> Unit)? = null,
     onEditNonStriker: (() -> Unit)? = null,
     allProfiles: List<PlayerProfile> = emptyList(),
-    onProfileClick: ((String) -> Unit)? = null
+    onProfileClick: ((String) -> Unit)? = null,
+    onRetireHurtClick: ((isStriker: Boolean) -> Unit)? = null
 ) {
     val isLoneBatsman = nonStriker == null || nonStriker.id.isBlank()
 
@@ -69,7 +70,7 @@ fun BattersScoreCard(
         elevation = CardDefaults.elevatedCardElevation(defaultElevation = 2.dp)
     ) {
         Column(modifier = Modifier.padding(14.dp)) {
-            // Header Row: Title & Swap Ends Action
+            // Header Row: Title & Actions (Retire Hurt & Swap Strike)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -83,47 +84,73 @@ fun BattersScoreCard(
                     letterSpacing = 0.8.sp
                 )
 
-                if (!isLoneBatsman) {
-                    Surface(
-                        onClick = onSwapStrike,
-                        shape = RoundedCornerShape(8.dp),
-                        color = MaterialTheme.colorScheme.primaryContainer
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (onRetireHurtClick != null && (striker != null || nonStriker != null)) {
+                        Surface(
+                            onClick = { onRetireHurtClick(true) },
+                            shape = RoundedCornerShape(8.dp),
+                            color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.6f),
+                            border = androidx.compose.foundation.BorderStroke(0.8.dp, CricketWicketRed.copy(alpha = 0.6f))
                         ) {
-                            Icon(
-                                imageVector = Icons.Default.SwapHoriz,
-                                contentDescription = "Swap Strike",
-                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                                modifier = Modifier.size(15.dp)
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text(
-                                text = "Swap Strike",
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer
-                            )
+                            Row(
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "🏥 Retire Hurt",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = CricketWicketRed
+                                )
+                            }
                         }
                     }
-                } else {
-                    Surface(
-                        shape = RoundedCornerShape(8.dp),
-                        color = CricketGreenPrimary.copy(alpha = 0.15f),
-                        border = androidx.compose.foundation.BorderStroke(1.dp, CricketGreenPrimary.copy(alpha = 0.5f))
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically
+
+                    if (!isLoneBatsman) {
+                        Surface(
+                            onClick = onSwapStrike,
+                            shape = RoundedCornerShape(8.dp),
+                            color = MaterialTheme.colorScheme.primaryContainer
                         ) {
-                            Text(
-                                text = "âš¡ Batting Alone",
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                color = CricketGreenPrimary
-                            )
+                            Row(
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.SwapHoriz,
+                                    contentDescription = "Swap Strike",
+                                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(
+                                    text = "Swap Strike",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                                )
+                            }
+                        }
+                    } else {
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = CricketGreenPrimary.copy(alpha = 0.15f),
+                            border = androidx.compose.foundation.BorderStroke(1.dp, CricketGreenPrimary.copy(alpha = 0.5f))
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "⚡ Batting Alone",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = CricketGreenPrimary
+                                )
+                            }
                         }
                     }
                 }
@@ -205,7 +232,8 @@ fun BattersScoreCard(
                 isCommonPlayer = isCommonPlayer(striker?.name),
                 profile = strikerProfile,
                 onProfileClick = if (onProfileClick != null && striker?.name?.isNotBlank() == true) { { onProfileClick(strikerRawName) } } else null,
-                onEditClick = onEditStriker
+                onEditClick = onEditStriker,
+                onRetireClick = if (onRetireHurtClick != null && striker != null) { { onRetireHurtClick(true) } } else null
             )
 
             Spacer(modifier = Modifier.height(4.dp))
@@ -243,7 +271,8 @@ fun BattersScoreCard(
                     isCommonPlayer = isCommonPlayer(nonStriker?.name),
                     profile = nonStrikerProfile,
                     onProfileClick = if (onProfileClick != null && nonStriker?.name?.isNotBlank() == true) { { onProfileClick(nonStrikerRawName) } } else null,
-                    onEditClick = onEditNonStriker
+                    onEditClick = onEditNonStriker,
+                    onRetireClick = if (onRetireHurtClick != null) { { onRetireHurtClick(false) } } else null
                 )
             }
 
@@ -301,7 +330,8 @@ fun BatterTableRow(
     isCommonPlayer: Boolean = false,
     profile: PlayerProfile? = null,
     onProfileClick: (() -> Unit)? = null,
-    onEditClick: (() -> Unit)? = null
+    onEditClick: (() -> Unit)? = null,
+    onRetireClick: (() -> Unit)? = null
 ) {
     Surface(
         shape = RoundedCornerShape(10.dp),
@@ -324,14 +354,15 @@ fun BatterTableRow(
                         photoPath = profile?.photoPath,
                         avatarIcon = profile?.avatarIcon,
                         colorHex = profile?.avatarColorHex ?: 0xFF1B5E20,
-                        size = 22.dp,
+                        size = 32.dp,
+                        showCameraBadge = true,
                         onClick = onProfileClick
                     )
                     Spacer(modifier = Modifier.width(5.dp))
                 }
                 if (isOnStrike) {
                     Text(
-                        text = "ðŸ",
+                        text = "🏏",
                         fontSize = 12.sp,
                         modifier = Modifier.padding(end = 4.dp)
                     )
@@ -364,6 +395,19 @@ fun BatterTableRow(
                                 tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.8f),
                                 modifier = Modifier.size(13.dp)
                             )
+                        }
+                    }
+                }
+                if (onRetireClick != null) {
+                    Spacer(modifier = Modifier.width(3.dp))
+                    Surface(
+                        onClick = onRetireClick,
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.35f),
+                        modifier = Modifier.size(20.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text("🏥", fontSize = 10.sp)
                         }
                     }
                 }

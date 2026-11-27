@@ -79,6 +79,7 @@ class MatchHistoryViewModel @JvmOverloads constructor(
             it.status == MatchStatus.INNINGS_2
         }
         val completedCount = allMatches.count { it.status == MatchStatus.COMPLETED }
+        val upcomingCount = allMatches.count { it.status == MatchStatus.NOT_STARTED }
 
         val filtered = allMatches.filter { match ->
             val matchesDate = date.isEmpty() || match.date == date
@@ -92,6 +93,7 @@ class MatchHistoryViewModel @JvmOverloads constructor(
                         match.status == MatchStatus.INNINGS_BREAK ||
                         match.status == MatchStatus.INNINGS_2
                 ScorecardFilter.COMPLETED -> match.status == MatchStatus.COMPLETED
+                ScorecardFilter.UPCOMING -> match.status == MatchStatus.NOT_STARTED
             }
             matchesDate && matchesSearch && matchesStatus
         }
@@ -101,6 +103,7 @@ class MatchHistoryViewModel @JvmOverloads constructor(
             totalMatchesCount = allMatches.size,
             liveMatchesCount = liveCount,
             completedMatchesCount = completedCount,
+            upcomingMatchesCount = upcomingCount,
             selectedFilter = statusFilter,
             selectedDate = date,
             searchQuery = query,

@@ -235,22 +235,49 @@ object ScoringEngine {
     }
 
     /**
-     * Records a Wicket delivery. Legal ball, increments wickets, marks batter out.
+     * Records a Wicket delivery.
      * Enforces MCC Law 33-40: Run outs and retirements do not credit the bowler with a wicket.
      * Supports dismissing either the striker or the non-striker (e.g. run out at non-striker end).
+     * If dismissal is on an illegal ball (Wide or No-Ball), legal ball count does not advance.
      */
     fun recordWicket(
         match: Match,
         dismissalDescription: String = "bowled",
         newBatterName: String? = null,
-        isStrikerOut: Boolean = true
+        isStrikerOut: Boolean = true,
+        isIllegalBall: Boolean = false,
+        extraRuns: Int = 0,
+        isWide: Boolean = false,
+        isNoBall: Boolean = false
     ): Match {
         if (!match.isScorable) return match
         val current = match.currentInnings
+
+        // Auto-delegate Retire Hurt / Retired Out to specialized method
+        val isRetireHurt = dismissalDescription.contains("retired hurt", ignoreCase = true)
+        val isRetireOut = dismissalDescription.contains("retired out", ignoreCase = true)
+        if (isRetireHurt || isRetireOut) {
+            val retiringBatterId = if (isStrikerOut) current.currentStrikerId else (current.currentNonStrikerId.ifBlank { current.currentStrikerId })
+            return retireHurt(
+                match = match,
+                batterId = retiringBatterId,
+                newBatterName = newBatterName,
+                isRetiredOut = isRetireOut
+            )
+        }
+
         val striker = current.getStriker() ?: return match
         val nonStriker = current.getNonStriker()
         val bowler = current.getCurrentBowler() ?: return match
         val isLoneBatterMode = nonStriker == null || current.currentNonStrikerId.isBlank()
+
+        val isActuallyIllegal = isIllegalBall || isWide || isNoBall ||
+                dismissalDescription.contains("wide", ignoreCase = true) ||
+                dismissalDescription.contains("no ball", ignoreCase = true)
+
+        val effectiveIsWide = isWide || dismissalDescription.contains("wide", ignoreCase = true)
+        val effectiveIsNoBall = isNoBall || dismissalDescription.contains("no ball", ignoreCase = true)
+        val extraPenalty = if (effectiveIsWide || effectiveIsNoBall) (if (extraRuns > 0) extraRuns else 1) else extraRuns
 
         // Ensure dismissal clearly credits bowler if raw keyword was passed
         val effectiveBowlerName = bowler.name.trim().ifEmpty { "Bowler" }
@@ -271,11 +298,13 @@ object ScoringEngine {
                 !formattedDismissal.contains("timed out", ignoreCase = true) &&
                 !formattedDismissal.contains("obstructing", ignoreCase = true)
 
-        val nextBallsInOver = current.ballsBowledInOver + 1
-        val isOverComplete = nextBallsInOver >= 6
+        // Illegal deliveries (wides, no-balls) NEVER advance legal balls in over and NEVER complete an over
+        val nextBallsInOver = if (isActuallyIllegal) current.ballsBowledInOver else (current.ballsBowledInOver + 1)
+        val isOverComplete = !isActuallyIllegal && (nextBallsInOver >= 6)
 
         var updatedBowler = bowler.copy(
             wickets = if (isBowlerWicket) bowler.wickets + 1 else bowler.wickets,
+            runsConceded = bowler.runsConceded + extraPenalty,
             oversBowled = if (isOverComplete) bowler.oversBowled + 1 else bowler.oversBowled,
             ballsBowledInOver = if (isOverComplete) 0 else nextBallsInOver
         )
@@ -283,31 +312,45 @@ object ScoringEngine {
         // When batting alone, the lone striker is the only one who can be out
         val effectiveStrikerOut = if (isLoneBatterMode) true else isStrikerOut
 
+        val ballType = when {
+            effectiveIsWide -> BallType.WIDE
+            effectiveIsNoBall -> BallType.NO_BALL
+            else -> BallType.WICKET
+        }
+
+        val ballDisplayText = when {
+            effectiveIsWide -> "W(Wd)"
+            effectiveIsNoBall -> "W(Nb)"
+            isBowlerWicket -> "W"
+            else -> "W(RO)"
+        }
+
         val ballEvent = BallEvent(
             id = UUID.randomUUID().toString(),
-            type = BallType.WICKET,
+            type = ballType,
             runsOffBat = 0,
-            extraRuns = 0,
-            isLegalBall = true,
+            extraRuns = extraPenalty,
+            isLegalBall = !isActuallyIllegal,
             isWicket = true,
             batterId = if (effectiveStrikerOut) striker.id else (nonStriker?.id ?: striker.id),
             bowlerId = bowler.id,
-            displayText = if (isBowlerWicket) "W" else "W(RO)"
+            displayText = ballDisplayText
         )
 
         if (isOverComplete) {
             updatedBowler = checkAndApplyMaiden(updatedBowler, current.recentBalls, ballEvent)
         }
 
-        // Striker always faced this legal delivery
+        // Striker only faces ball if delivery was legal or a no-ball hit
+        val strikerFaced = if (effectiveIsWide) 0 else 1
         val updatedStriker = if (effectiveStrikerOut) {
             striker.copy(
-                ballsFaced = striker.ballsFaced + 1,
+                ballsFaced = striker.ballsFaced + strikerFaced,
                 isOut = true,
                 dismissal = formattedDismissal
             )
         } else {
-            striker.copy(ballsFaced = striker.ballsFaced + 1)
+            striker.copy(ballsFaced = striker.ballsFaced + strikerFaced)
         }
 
         val updatedNonStriker = if (!isLoneBatterMode && !effectiveStrikerOut) {
@@ -383,12 +426,20 @@ object ScoringEngine {
         val fow = FallOfWicket(
             batterId = dismissedBatter.id,
             batterName = dismissedBatter.name,
-            score = current.totalRuns,
+            score = current.totalRuns + extraPenalty,
             wicketNumber = nextWickets,
             oversFormatted = ballOverFormatted
         )
 
+        val updatedExtras = when {
+            effectiveIsWide -> current.extras.copy(wides = current.extras.wides + extraPenalty)
+            effectiveIsNoBall -> current.extras.copy(noBalls = current.extras.noBalls + 1)
+            else -> current.extras
+        }
+
         val updatedInnings = current.copy(
+            totalRuns = current.totalRuns + extraPenalty,
+            extras = updatedExtras,
             wickets = nextWickets,
             oversBowled = if (isOverComplete) current.oversBowled + 1 else current.oversBowled,
             ballsBowledInOver = if (isOverComplete) 0 else nextBallsInOver,
@@ -398,6 +449,114 @@ object ScoringEngine {
             currentNonStrikerId = nextNonStrikerId,
             recentBalls = current.recentBalls + ballEvent,
             fallOfWickets = current.fallOfWickets + fow
+        )
+
+        return finalizeBall(match, updatedInnings)
+    }
+
+    /**
+     * Records a batter retiring hurt / ill (or retired out).
+     * Under MCC Law 25: A batter retiring hurt leaves the crease without being dismissed by bowler.
+     * Bowler is NOT credited with a wicket, legal ball count does NOT advance,
+     * and the over does NOT complete. A replacement batter comes to the crease.
+     */
+    fun retireHurt(
+        match: Match,
+        batterId: String,
+        newBatterName: String? = null,
+        isRetiredOut: Boolean = false
+    ): Match {
+        if (!match.isScorable) return match
+        val current = match.currentInnings
+        val retiringBatter = current.batters.find { it.id == batterId } ?: return match
+        val striker = current.getStriker()
+        val nonStriker = current.getNonStriker()
+        val isLoneBatterMode = nonStriker == null || current.currentNonStrikerId.isBlank()
+        val isStrikerRetiring = (retiringBatter.id == current.currentStrikerId)
+
+        val dismissalText = if (isRetiredOut) "Retired Out" else "Retired Hurt"
+
+        val updatedRetiringBatter = retiringBatter.copy(
+            isOut = true,
+            dismissal = dismissalText
+        )
+
+        // "Retired Hurt" (Law 25) does not add to team wickets tally. "Retired Out" does.
+        val nextWickets = if (isRetiredOut) current.wickets + 1 else current.wickets
+        val isAllOut = nextWickets >= match.maxWickets
+
+        var battersList = current.batters.map {
+            if (it.id == updatedRetiringBatter.id) updatedRetiringBatter else it
+        }
+
+        var nextStrikerId = current.currentStrikerId
+        var nextNonStrikerId = current.currentNonStrikerId
+
+        if (!isAllOut) {
+            val totalBattersBatted = battersList.size
+            val allPlayersBatted = totalBattersBatted >= match.playersPerTeam
+
+            if (isLoneBatterMode) {
+                // Lone batter retiring hurt -> innings is complete / all out
+                return finalizeBall(
+                    match,
+                    current.copy(
+                        batters = battersList,
+                        isCompleted = true
+                    )
+                )
+            } else if (allPlayersBatted) {
+                // No more reserve batters left in the team -> remaining batter bats alone
+                val survivingBatter = if (isStrikerRetiring) nonStriker else striker
+                nextStrikerId = survivingBatter?.id ?: ""
+                nextNonStrikerId = ""
+            } else {
+                val candidate = newBatterName?.trim()
+                val batterName = if (!candidate.isNullOrEmpty()) {
+                    candidate
+                } else {
+                    var nextNum = battersList.size + 1
+                    while (battersList.any { it.name.trim().equals("Batter $nextNum", ignoreCase = true) }) {
+                        nextNum++
+                    }
+                    "Batter $nextNum"
+                }
+                val newBatter = BatterScore(
+                    id = "b${battersList.size + 1}_${System.currentTimeMillis() % 1000}",
+                    name = batterName
+                )
+                battersList = battersList + newBatter
+
+                if (isStrikerRetiring) {
+                    nextStrikerId = newBatter.id
+                } else {
+                    nextNonStrikerId = newBatter.id
+                }
+            }
+        } else {
+            nextStrikerId = ""
+            nextNonStrikerId = ""
+        }
+
+        // Ticker event: not a legal delivery, does not advance over
+        val ballEvent = BallEvent(
+            id = UUID.randomUUID().toString(),
+            type = BallType.NORMAL,
+            runsOffBat = 0,
+            extraRuns = 0,
+            isLegalBall = false,
+            isWicket = false,
+            batterId = retiringBatter.id,
+            bowlerId = current.currentBowlerId,
+            displayText = if (isRetiredOut) "Ret.Out" else "Ret.Hurt"
+        )
+
+        val updatedInnings = current.copy(
+            wickets = nextWickets,
+            batters = battersList,
+            currentStrikerId = nextStrikerId,
+            currentNonStrikerId = nextNonStrikerId,
+            recentBalls = current.recentBalls + ballEvent
         )
 
         return finalizeBall(match, updatedInnings)

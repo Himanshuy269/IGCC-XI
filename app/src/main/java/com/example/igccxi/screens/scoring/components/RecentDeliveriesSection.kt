@@ -34,7 +34,7 @@ fun RecentDeliveriesSection(recentBalls: List<BallEvent>) {
             )
             if (recentBalls.isNotEmpty()) {
                 Text(
-                    text = "Last ${recentBalls.size.coerceAtMost(12)} balls",
+                    text = "Last ${recentBalls.size.coerceAtMost(12)} deliveries",
                     fontSize = 10.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

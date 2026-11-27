@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -66,6 +67,8 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.igccxi.ui.theme.CricketGold
 import com.example.igccxi.ui.theme.CricketGreenPrimary
+import com.example.igccxi.ui.theme.IgccTextPrimary
+import com.example.igccxi.ui.theme.igccAppBackground
 import com.example.igccxi.ui.components.CommonPlayerBadge
 import com.example.igccxi.ui.components.PlayerAutocompleteTextField
 import com.example.igccxi.ui.components.AddProfilePhotoDialog
@@ -90,22 +93,38 @@ fun CreateMatchScreen(
     val teamAName = uiState.teamA.ifEmpty { "Team A" }
     val teamBName = uiState.teamB.ifEmpty { "Team B" }
 
-    Scaffold(
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        topBar = {
-            TopAppBar(
-                title = { Text("New Match Setup", fontWeight = FontWeight.Black) },
-                navigationIcon = {
-                    IconButton(onClick = onNavigateBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .igccAppBackground()
+    ) {
+        Scaffold(
+            contentWindowInsets = WindowInsets(0, 0, 0, 0),
+            containerColor = Color.Transparent,
+            topBar = {
+                TopAppBar(
+                    title = {
+                        Text(
+                            text = "New Match Setup",
+                            fontWeight = FontWeight.Black,
+                            color = IgccTextPrimary
+                        )
+                    },
+                    navigationIcon = {
+                        IconButton(onClick = onNavigateBack) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = "Back",
+                                tint = IgccTextPrimary
+                            )
+                        }
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = Color.Transparent
+                    )
                 )
-            )
-        }
-    ) { innerPadding ->
+            }
+        ) { innerPadding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -804,6 +823,7 @@ fun CreateMatchScreen(
             Spacer(modifier = Modifier.height(24.dp))
         }
     }
+    }
 
     // Dialog for adding / editing profile photo for any player
     if (uiState.editingProfileForPlayer != null) {
@@ -821,10 +841,11 @@ fun CreateMatchScreen(
 
     // Dialog for viewing directory of all player profiles
     PlayerProfilesDirectoryDialog(
-        isOpen = uiState.showDirectoryDialog,
+        isOpen = uiState.showDirectoryDialog && uiState.editingProfileForPlayer == null,
         onDismiss = { viewModel.setShowDirectoryDialog(false) },
         profiles = uiState.allProfiles,
         onRequestAddProfile = { viewModel.onRequestAddProfile(it) },
-        onAddNewPlayer = { viewModel.onAddNewPlayerToDirectory(it) }
+        onAddNewPlayer = { viewModel.onAddNewPlayerToDirectory(it) },
+        onMergeProfiles = { primary, duplicate -> viewModel.mergeProfiles(primary, duplicate) }
     )
 }

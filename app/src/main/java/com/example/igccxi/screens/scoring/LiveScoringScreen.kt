@@ -1,4 +1,4 @@
-package com.example.igccxi.screens.scoring
+﻿package com.example.igccxi.screens.scoring
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -70,6 +70,7 @@ import com.example.igccxi.screens.scoring.components.EditOversDialog
 import com.example.igccxi.screens.scoring.components.EditPlayerNameDialog
 import com.example.igccxi.screens.scoring.components.ExtrasDialog
 import com.example.igccxi.screens.scoring.components.RecentDeliveriesSection
+import com.example.igccxi.screens.scoring.components.RetireHurtDialog
 import com.example.igccxi.screens.scoring.components.ScoreBoardCard
 import com.example.igccxi.screens.scoring.components.ScoringKeypad
 import com.example.igccxi.screens.scoring.components.SecondInningsDialog
@@ -77,6 +78,8 @@ import com.example.igccxi.screens.scoring.components.WicketDialog
 import com.example.igccxi.ui.theme.CricketGold
 import com.example.igccxi.ui.theme.CricketGreenPrimary
 import com.example.igccxi.ui.theme.CricketSuccessGreen
+import com.example.igccxi.ui.theme.IgccTextPrimary
+import com.example.igccxi.ui.theme.igccAppBackground
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -99,6 +102,10 @@ fun LiveScoringScreen(
     val match = uiState.match
 
     Scaffold(
+        modifier = Modifier
+            .fillMaxSize()
+            .igccAppBackground(),
+        containerColor = Color.Transparent,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
             TopAppBar(
@@ -108,6 +115,7 @@ fun LiveScoringScreen(
                             text = if (match != null) "${match.teamA} vs ${match.teamB}" else "Live Scoring",
                             fontWeight = FontWeight.Black,
                             fontSize = 17.sp,
+                            color = IgccTextPrimary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -159,7 +167,7 @@ fun LiveScoringScreen(
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface
+                    containerColor = Color.Transparent
                 )
             )
         }
@@ -202,7 +210,7 @@ fun LiveScoringScreen(
                             horizontalArrangement = Arrangement.Center
                         ) {
                             Text(
-                                text = "ðŸŽ¯ FREE HIT NEXT BALL! (Cannot be out Bowled/Caught/LBW)",
+                                text = "🎯 FREE HIT NEXT BALL! (Cannot be out Bowled/Caught/LBW)",
                                 color = Color.White,
                                 fontWeight = FontWeight.Black,
                                 fontSize = 12.sp
@@ -229,7 +237,10 @@ fun LiveScoringScreen(
                     onEditStriker = { striker?.let { editingPlayer = Triple(true, it.id, it.name) } },
                     onEditNonStriker = { nonStriker?.let { editingPlayer = Triple(true, it.id, it.name) } },
                     allProfiles = uiState.allProfiles,
-                    onProfileClick = { viewModel.onRequestAddProfile(it) }
+                    onProfileClick = { viewModel.onRequestAddProfile(it) },
+                    onRetireHurtClick = { isStriker ->
+                        viewModel.showRetireHurtDialog(if (isStriker) striker?.id else nonStriker?.id)
+                    }
                 )
 
                 // 3. Current Bowler Section
@@ -396,6 +407,25 @@ fun LiveScoringScreen(
                 )
             }
 
+            if (uiState.showRetireHurtDialog) {
+                val isBattingAlone = nonStriker == null || innings.currentNonStrikerId.isBlank()
+                RetireHurtDialog(
+                    strikerName = striker?.name ?: "Striker",
+                    nonStrikerName = nonStriker?.name ?: "",
+                    strikerId = striker?.id ?: "",
+                    nonStrikerId = nonStriker?.id ?: "",
+                    initialBatterId = uiState.retireHurtDefaultBatterId,
+                    existingBatterNames = innings.batters.map { it.name }.filter { it.isNotBlank() },
+                    isBattingAlone = isBattingAlone,
+                    allProfiles = uiState.allProfiles,
+                    onRequestAddProfile = { viewModel.onRequestAddProfile(it) },
+                    onDismiss = { viewModel.dismissRetireHurtDialog() },
+                    onConfirm = { retiringBatterId, newBatter, isRetiredOut ->
+                        viewModel.retireHurt(retiringBatterId, newBatter, isRetiredOut)
+                    }
+                )
+            }
+
             if (uiState.showWicketDialog) {
                 val isBattingAlone = nonStriker == null || innings.currentNonStrikerId.isBlank()
                 WicketDialog(
@@ -411,8 +441,16 @@ fun LiveScoringScreen(
                     allProfiles = uiState.allProfiles,
                     onRequestAddProfile = { viewModel.onRequestAddProfile(it) },
                     onDismiss = { viewModel.dismissWicketDialog() },
-                    onConfirm = { dismissal, newBatter, isStrikerOut ->
-                        viewModel.recordWicket(dismissal, newBatter, isStrikerOut)
+                    onConfirm = { dismissal, newBatter, isStrikerOut, isIllegal, isWide, isNoBall ->
+                        viewModel.recordWicket(
+                            dismissal = dismissal,
+                            newBatterName = newBatter,
+                            isStrikerOut = isStrikerOut,
+                            isIllegalBall = isIllegal,
+                            extraRuns = if (isWide || isNoBall) 1 else 0,
+                            isWide = isWide,
+                            isNoBall = isNoBall
+                        )
                     }
                 )
             }
@@ -499,11 +537,12 @@ fun LiveScoringScreen(
 
             // Dialog for viewing directory of all player profiles
             PlayerProfilesDirectoryDialog(
-                isOpen = uiState.showProfilesDirectory,
+                isOpen = uiState.showProfilesDirectory && uiState.editingProfileForPlayer == null,
                 onDismiss = { viewModel.setShowProfilesDirectory(false) },
                 profiles = uiState.allProfiles,
                 onRequestAddProfile = { viewModel.onRequestAddProfile(it) },
-                onAddNewPlayer = { viewModel.onAddNewPlayerToDirectory(it) }
+                onAddNewPlayer = { viewModel.onAddNewPlayerToDirectory(it) },
+                onMergeProfiles = { primary, duplicate -> viewModel.mergeProfiles(primary, duplicate) }
             )
         }
     }

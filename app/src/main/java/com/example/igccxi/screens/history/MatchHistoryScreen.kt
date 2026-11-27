@@ -1,8 +1,8 @@
 package com.example.igccxi.screens.history
 
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -12,59 +12,51 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.CalendarMonth
-import androidx.compose.material.icons.filled.Clear
-import androidx.compose.material.icons.filled.DateRange
-import androidx.compose.material.icons.filled.EventBusy
-import androidx.compose.material.icons.filled.FilterAlt
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.example.igccxi.ui.components.ScoreCardSummary
-import com.example.igccxi.ui.theme.CricketLiveRed
+import com.example.igccxi.data.repository.RepositoryProvider
+import com.example.igccxi.domain.PdfScorecardExporter
+import com.example.igccxi.domain.model.Match
+import com.example.igccxi.screens.history.components.ModernDateFilterPills
+import com.example.igccxi.screens.history.components.ModernScorecardMatchCard
+import com.example.igccxi.screens.history.components.ModernScorecardSearchBar
+import com.example.igccxi.screens.history.components.ModernStatusSegmentBar
+import com.example.igccxi.screens.updater.AppUpdateViewModel
+import com.example.igccxi.ui.components.AddProfilePhotoDialog
+import com.example.igccxi.ui.components.IgccAppHeader
+import com.example.igccxi.ui.components.PlayerProfilesDirectoryDialog
+import com.example.igccxi.ui.theme.IgccTextMuted
+import com.example.igccxi.ui.theme.IgccTextPrimary
+import com.example.igccxi.ui.theme.IgccTextSecondary
+import com.example.igccxi.ui.theme.igccAppBackground
+import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
@@ -77,13 +69,21 @@ fun MatchHistoryScreen(
     onNavigateBack: (() -> Unit)? = null,
     onNavigateToDetails: (String) -> Unit,
     onNavigateToScoring: ((String) -> Unit)? = null,
-    viewModel: MatchHistoryViewModel = viewModel()
+    viewModel: MatchHistoryViewModel = viewModel(),
+    updateViewModel: AppUpdateViewModel = viewModel()
 ) {
     val uiState by viewModel.uiState.collectAsState()
-    val dateScrollState = rememberScrollState()
     var showDatePicker by remember { mutableStateOf(false) }
+    var matchToDelete by remember { mutableStateOf<Match?>(null) }
 
-    // Material 3 Date Picker Dialog
+    val context = LocalContext.current
+    val coroutineScope = rememberCoroutineScope()
+    val playerProfileRepo = remember { RepositoryProvider.getPlayerProfileRepository(context) }
+    val allProfiles by playerProfileRepo.observeProfiles().collectAsState(initial = emptyList())
+    var showPlayerProfilesDialog by remember { mutableStateOf(false) }
+    var editingProfileForPlayer by remember { mutableStateOf<String?>(null) }
+
+    // Date Picker Dialog
     if (showDatePicker) {
         val datePickerState = rememberDatePickerState(
             initialSelectedDateMillis = System.currentTimeMillis()
@@ -119,406 +119,300 @@ fun MatchHistoryScreen(
         }
     }
 
-    Scaffold(
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        topBar = {
-            TopAppBar(
-                title = {
-                    Column {
-                        Text(
-                            text = "Scorecards",
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 18.sp
-                        )
-                        Text(
-                            text = if (uiState.selectedDate.isNotEmpty())
-                                "Filtered Date: ${uiState.selectedDate} (${uiState.matches.size} matches)"
-                            else
-                                "All matches, live games & scorecard archives",
-                            fontSize = 11.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                },
-                navigationIcon = {
-                    if (canNavigateBack && onNavigateBack != null) {
-                        IconButton(onClick = onNavigateBack) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-                        }
-                    }
-                },
-                actions = {
-                    IconButton(onClick = { showDatePicker = true }) {
-                        Icon(
-                            imageVector = Icons.Default.CalendarMonth,
-                            contentDescription = "Open Calendar",
-                            tint = MaterialTheme.colorScheme.primary
-                        )
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface
-                )
-            )
-        }
-    ) { innerPadding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-        ) {
-            // 1. Team Name / ID Search Bar
-            OutlinedTextField(
-                value = uiState.searchQuery,
-                onValueChange = { viewModel.onSearchQueryChanged(it) },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 6.dp),
-                placeholder = { Text("Search by team name or match ID...") },
-                leadingIcon = {
-                    Icon(Icons.Default.Search, contentDescription = "Search")
-                },
-                trailingIcon = {
-                    if (uiState.searchQuery.isNotEmpty()) {
-                        IconButton(onClick = { viewModel.onSearchQueryChanged("") }) {
-                            Icon(Icons.Default.Clear, contentDescription = "Clear search")
-                        }
-                    }
-                },
-                singleLine = true,
-                shape = RoundedCornerShape(12.dp)
-            )
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxSize()
+            .igccAppBackground()
+    ) {
+        val isWideScreen = maxWidth >= 768.dp
 
-            // 2. Status Filter Tabs (All, Live, Finished)
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 2.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                FilterChip(
-                    selected = uiState.selectedFilter == ScorecardFilter.ALL,
-                    onClick = { viewModel.onStatusFilterSelected(ScorecardFilter.ALL) },
-                    label = { Text("All (${uiState.totalMatchesCount})", fontWeight = FontWeight.Bold, fontSize = 12.sp) },
-                    colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                        selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
-                    )
-                )
-
-                FilterChip(
-                    selected = uiState.selectedFilter == ScorecardFilter.LIVE,
-                    onClick = { viewModel.onStatusFilterSelected(ScorecardFilter.LIVE) },
-                    label = {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            if (uiState.liveMatchesCount > 0) {
-                                Surface(
-                                    shape = CircleShape,
-                                    color = CricketLiveRed,
-                                    modifier = Modifier.size(7.dp)
-                                ) {}
-                                Spacer(modifier = Modifier.width(5.dp))
-                            }
-                            Text("Live (${uiState.liveMatchesCount})", fontWeight = FontWeight.Bold, fontSize = 12.sp)
-                        }
-                    },
-                    colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                        selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
-                    )
-                )
-
-                FilterChip(
-                    selected = uiState.selectedFilter == ScorecardFilter.COMPLETED,
-                    onClick = { viewModel.onStatusFilterSelected(ScorecardFilter.COMPLETED) },
-                    label = { Text("Finished (${uiState.completedMatchesCount})", fontWeight = FontWeight.Bold, fontSize = 12.sp) },
-                    colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                        selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
-                    )
+        Scaffold(
+            contentWindowInsets = WindowInsets(0, 0, 0, 0),
+            containerColor = Color.Transparent,
+            topBar = {
+                IgccAppHeader(
+                    isWideScreen = isWideScreen,
+                    onPlayerProfileClick = { showPlayerProfilesDialog = true },
+                    updateViewModel = updateViewModel
                 )
             }
-
-            // 3. Calendar Selector & Date Filter Chips
-            Card(
+        ) { innerPadding ->
+            Box(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 4.dp),
-                shape = RoundedCornerShape(14.dp),
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
-                )
+                    .fillMaxSize()
+                    .padding(innerPadding)
             ) {
-                Column(modifier = Modifier.padding(10.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                if (uiState.isLoading) {
+                    Box(
+                        modifier = Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.Center
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Surface(
-                                shape = CircleShape,
-                                color = MaterialTheme.colorScheme.primaryContainer,
-                                modifier = Modifier.size(28.dp)
+                        CircularProgressIndicator()
+                    }
+                } else {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(
+                            horizontal = if (isWideScreen) 24.dp else 16.dp,
+                            vertical = 8.dp
+                        ),
+                        verticalArrangement = Arrangement.spacedBy(16.dp)
+                    ) {
+                        // 1. Header Title & Subtitle
+                        item(key = "scorecards_header") {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.Bottom
                             ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        imageVector = Icons.Default.DateRange,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(16.dp)
+                                Column(modifier = Modifier.weight(1f, fill = false)) {
+                                    Text(
+                                        text = "The scorebook",
+                                        fontSize = if (isWideScreen) 28.sp else 22.sp,
+                                        fontWeight = FontWeight.Black,
+                                        color = IgccTextPrimary,
+                                        letterSpacing = (-0.5).sp
+                                    )
+                                    Spacer(modifier = Modifier.height(4.dp))
+                                    Text(
+                                        text = "Find a match. Relive every moment.",
+                                        fontSize = 13.sp,
+                                        color = IgccTextSecondary
+                                    )
+                                }
+
+                                Text(
+                                    text = "${uiState.totalMatchesCount} matches this season",
+                                    fontSize = 11.sp,
+                                    color = IgccTextSecondary,
+                                    modifier = Modifier.padding(bottom = 2.dp)
+                                )
+                            }
+                        }
+
+                        // 2. Search Bar
+                        item(key = "scorecards_search") {
+                            ModernScorecardSearchBar(
+                                query = uiState.searchQuery,
+                                onQueryChanged = viewModel::onSearchQueryChanged
+                            )
+                        }
+
+                        // 3. Date Filter Pills
+                        item(key = "scorecards_date_pills") {
+                            ModernDateFilterPills(
+                                selectedDate = uiState.selectedDate,
+                                todayDate = uiState.todayDate,
+                                tomorrowDate = uiState.tomorrowDate,
+                                onDateSelected = viewModel::onDateSelected,
+                                onCalendarClick = { showDatePicker = true }
+                            )
+                        }
+
+                        // 4. Status Segment Bar
+                        item(key = "scorecards_status_bar") {
+                            ModernStatusSegmentBar(
+                                selectedFilter = uiState.selectedFilter,
+                                totalCount = uiState.totalMatchesCount,
+                                liveCount = uiState.liveMatchesCount,
+                                completedCount = uiState.completedMatchesCount,
+                                upcomingCount = uiState.upcomingMatchesCount,
+                                onFilterSelected = viewModel::onStatusFilterSelected
+                            )
+                        }
+
+                        // 5. Match Cards List / Grid
+                        if (uiState.matches.isEmpty()) {
+                            item(key = "empty_matches") {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 40.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                        Text(
+                                            text = "No matches found",
+                                            fontSize = 15.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = IgccTextPrimary
+                                        )
+                                        Spacer(modifier = Modifier.height(4.dp))
+                                        Text(
+                                            text = "Try clearing search filters or selecting all dates",
+                                            fontSize = 12.sp,
+                                            color = IgccTextSecondary
+                                        )
+                                    }
+                                }
+                            }
+                        } else {
+                            if (isWideScreen) {
+                                // 2 items per row in wide layout
+                                val chunkedMatches = uiState.matches.chunked(2)
+                                items(chunkedMatches, key = { row -> row.first().id }) { pair ->
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(16.dp)
+                                    ) {
+                                        val match1 = pair[0]
+                                        ModernScorecardMatchCard(
+                                            match = match1,
+                                            onClick = {
+                                                if (match1.isScorable && match1.scorerId == uiState.currentUserId && onNavigateToScoring != null) {
+                                                    onNavigateToScoring(match1.id)
+                                                } else {
+                                                    onNavigateToDetails(match1.id)
+                                                }
+                                            },
+                                            onSharePdf = { PdfScorecardExporter.generateAndSharePdf(context, match1) },
+                                            onDeleteMatch = if (match1.scorerId == uiState.currentUserId) {
+                                                { matchToDelete = match1 }
+                                            } else null,
+                                            modifier = Modifier.weight(1f)
+                                        )
+
+                                        if (pair.size > 1) {
+                                            val match2 = pair[1]
+                                            ModernScorecardMatchCard(
+                                                match = match2,
+                                                onClick = {
+                                                    if (match2.isScorable && match2.scorerId == uiState.currentUserId && onNavigateToScoring != null) {
+                                                        onNavigateToScoring(match2.id)
+                                                    } else {
+                                                        onNavigateToDetails(match2.id)
+                                                    }
+                                                },
+                                                onSharePdf = { PdfScorecardExporter.generateAndSharePdf(context, match2) },
+                                                onDeleteMatch = if (match2.scorerId == uiState.currentUserId) {
+                                                    { matchToDelete = match2 }
+                                                } else null,
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                        } else {
+                                            Spacer(modifier = Modifier.weight(1f))
+                                        }
+                                    }
+                                }
+                            } else {
+                                // Single item per row on mobile
+                                items(uiState.matches, key = { it.id }) { match ->
+                                    ModernScorecardMatchCard(
+                                        match = match,
+                                        onClick = {
+                                            if (match.isScorable && match.scorerId == uiState.currentUserId && onNavigateToScoring != null) {
+                                                onNavigateToScoring(match.id)
+                                            } else {
+                                                onNavigateToDetails(match.id)
+                                            }
+                                        },
+                                        onSharePdf = { PdfScorecardExporter.generateAndSharePdf(context, match) },
+                                        onDeleteMatch = if (match.scorerId == uiState.currentUserId) {
+                                            { matchToDelete = match }
+                                        } else null
                                     )
                                 }
                             }
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = "Date Filter",
-                                fontWeight = FontWeight.Bold,
-                                style = MaterialTheme.typography.titleSmall,
-                                fontSize = 13.sp
-                            )
                         }
 
-                        Button(
-                            onClick = { showDatePicker = true },
-                            shape = RoundedCornerShape(8.dp),
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = MaterialTheme.colorScheme.primary
-                            )
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.CalendarMonth,
-                                contentDescription = null,
-                                modifier = Modifier.size(14.dp)
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("Calendar", fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(6.dp))
-
-                    // Selected Date Active Banner
-                    if (uiState.selectedDate.isNotEmpty()) {
-                        Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
+                        // 6. Footer Note: "Showing X of Y matches"
+                        item(key = "scorecards_footer") {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 10.dp, vertical = 4.dp),
+                                    .padding(vertical = 12.dp),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(
-                                        imageVector = Icons.Default.FilterAlt,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(14.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text(
-                                        text = "Filter: ${uiState.selectedDate} (${uiState.matches.size} found)",
-                                        fontWeight = FontWeight.SemiBold,
-                                        fontSize = 11.sp,
-                                        color = MaterialTheme.colorScheme.primary
-                                    )
-                                }
-
-                                TextButton(
-                                    onClick = { viewModel.onClearDateFilter() },
-                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Clear,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(13.dp),
-                                        tint = MaterialTheme.colorScheme.primary
-                                    )
-                                    Spacer(modifier = Modifier.width(2.dp))
-                                    Text(
-                                        text = "Clear",
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.primary
-                                    )
-                                }
-                            }
-                        }
-                        Spacer(modifier = Modifier.height(4.dp))
-                    }
-
-                    // Quick Date Chips
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(dateScrollState),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        FilterChip(
-                            selected = uiState.selectedDate.isEmpty(),
-                            onClick = { viewModel.onClearDateFilter() },
-                            label = { Text("All Dates", fontSize = 11.sp) },
-                            colors = FilterChipDefaults.filterChipColors()
-                        )
-
-                        // Today Chip
-                        FilterChip(
-                            selected = uiState.selectedDate == uiState.todayDate,
-                            onClick = { viewModel.onDateSelected(uiState.todayDate) },
-                            label = { Text("Today", fontSize = 11.sp) }
-                        )
-
-                        // Yesterday Chip
-                        if (uiState.yesterdayDate.isNotEmpty()) {
-                            FilterChip(
-                                selected = uiState.selectedDate == uiState.yesterdayDate,
-                                onClick = { viewModel.onDateSelected(uiState.yesterdayDate) },
-                                label = { Text("Yesterday", fontSize = 11.sp) }
-                            )
-                        }
-
-                        // Specific recorded match dates
-                        uiState.availableDates
-                            .filter { it != uiState.todayDate && it != uiState.yesterdayDate }
-                            .forEach { date ->
-                                FilterChip(
-                                    selected = uiState.selectedDate == date,
-                                    onClick = { viewModel.onDateSelected(date) },
-                                    label = { Text(date, fontSize = 11.sp) }
+                                Text(
+                                    text = "Showing ${uiState.matches.size} of ${uiState.totalMatchesCount} matches",
+                                    fontSize = 11.sp,
+                                    color = IgccTextMuted
                                 )
                             }
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(4.dp))
-
-            // 4. Matches List or Empty State
-            if (uiState.isLoading) {
-                Box(
-                    modifier = Modifier.fillMaxSize(),
-                    contentAlignment = Alignment.Center
-                ) {
-                    CircularProgressIndicator()
-                }
-            } else if (uiState.matches.isEmpty()) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(24.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(20.dp),
-                        colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)
-                        )
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(24.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            Surface(
-                                modifier = Modifier.size(56.dp),
-                                shape = CircleShape,
-                                color = MaterialTheme.colorScheme.primaryContainer
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        imageVector = Icons.Default.EventBusy,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(28.dp)
-                                    )
-                                }
-                            }
-
-                            Spacer(modifier = Modifier.height(12.dp))
-
-                            Text(
-                                text = when {
-                                    uiState.selectedDate.isNotEmpty() -> "No Scorecards on ${uiState.selectedDate}"
-                                    uiState.selectedFilter == ScorecardFilter.LIVE -> "No Matches Live Right Now"
-                                    uiState.selectedFilter == ScorecardFilter.COMPLETED -> "No Finished Matches Found"
-                                    else -> "No Matches Found"
-                                },
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                textAlign = TextAlign.Center
-                            )
-
-                            Spacer(modifier = Modifier.height(6.dp))
-
-                            Text(
-                                text = when {
-                                    uiState.selectedDate.isNotEmpty() ->
-                                        "No cricket matches were recorded for this date. You can select another date from the calendar or view all matches."
-                                    uiState.selectedFilter == ScorecardFilter.LIVE ->
-                                        "There are no active matches currently in progress. Start a new match or check finished games."
-                                    uiState.searchQuery.isNotEmpty() ->
-                                        "No matches match '${uiState.searchQuery}'. Try another team name or clear search."
-                                    else ->
-                                        "No scorecards match the active filters. Tap 'Reset Filters' to see all matches."
-                                },
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                textAlign = TextAlign.Center,
-                                fontSize = 13.sp
-                            )
-
-                            Spacer(modifier = Modifier.height(16.dp))
-
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                OutlinedButton(
-                                    onClick = { showDatePicker = true },
-                                    shape = RoundedCornerShape(10.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.CalendarMonth,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(4.dp))
-                                    Text("Pick Date")
-                                }
-
-                                Button(
-                                    onClick = { viewModel.onClearAllFilters() },
-                                    shape = RoundedCornerShape(10.dp)
-                                ) {
-                                    Text("Show All Matches")
-                                }
-                            }
+                            Spacer(modifier = Modifier.height(24.dp))
                         }
-                    }
-                }
-            } else {
-                LazyColumn(
-                    contentPadding = PaddingValues(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    items(uiState.matches, key = { it.id }) { match ->
-                        ScoreCardSummary(
-                            match = match,
-                            onClick = {
-                                if (match.scorerId == uiState.currentUserId && match.isScorable && onNavigateToScoring != null) {
-                                    onNavigateToScoring(match.id)
-                                } else {
-                                    onNavigateToDetails(match.id)
-                                }
-                            }
-                        )
                     }
                 }
             }
         }
+    }
+
+    // --- Player Profiles Directory Dialog ---
+    PlayerProfilesDirectoryDialog(
+        isOpen = showPlayerProfilesDialog,
+        onDismiss = { showPlayerProfilesDialog = false },
+        profiles = allProfiles,
+        onRequestAddProfile = { editingProfileForPlayer = it },
+        onAddNewPlayer = { name ->
+            coroutineScope.launch { playerProfileRepo.registerPlayerName(name) }
+        }
+    )
+
+    // --- Add / Edit Profile Photo Dialog ---
+    if (editingProfileForPlayer != null) {
+        val editingName = editingProfileForPlayer ?: ""
+        val currentProf = allProfiles.find { it.name.equals(editingName, ignoreCase = true) }
+        AddProfilePhotoDialog(
+            playerName = editingName,
+            currentProfile = currentProf,
+            onDismiss = { editingProfileForPlayer = null },
+            onPhotoSelected = { uri ->
+                coroutineScope.launch {
+                    val saved = playerProfileRepo.saveImageFromUri(editingName, uri)
+                    if (saved != null) playerProfileRepo.updateProfilePhoto(editingName, saved, null)
+                    editingProfileForPlayer = null
+                }
+            },
+            onAvatarPresetSelected = { icon ->
+                coroutineScope.launch {
+                    playerProfileRepo.updateProfilePhoto(editingName, null, icon)
+                    editingProfileForPlayer = null
+                }
+            },
+            onRemovePhoto = {
+                coroutineScope.launch {
+                    playerProfileRepo.updateProfilePhoto(editingName, null, null)
+                    editingProfileForPlayer = null
+                }
+            }
+        )
+    }
+
+    // --- Delete Match Confirmation Dialog ---
+    matchToDelete?.let { targetMatch ->
+        AlertDialog(
+            onDismissRequest = { matchToDelete = null },
+            title = {
+                Text(
+                    text = "Delete Match?",
+                    fontWeight = FontWeight.Black
+                )
+            },
+            text = {
+                Text(
+                    text = "Are you sure you want to delete ${targetMatch.teamA} vs ${targetMatch.teamB}? This action cannot be undone."
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        viewModel.deleteMatch(targetMatch.id)
+                        matchToDelete = null
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Color(0xFFDC2626),
+                        contentColor = Color.White
+                    )
+                ) {
+                    Text("Delete", fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { matchToDelete = null }) {
+                    Text("Cancel")
+                }
+            }
+        )
     }
 }

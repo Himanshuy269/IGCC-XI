@@ -1,8 +1,10 @@
 package com.example.igccxi.screens.rankings
 
 import android.app.Application
+import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.igccxi.data.repository.LocalPlayerProfileRepository
 import com.example.igccxi.data.repository.RepositoryProvider
 import com.example.igccxi.domain.model.PlayerBattingRanking
 import com.example.igccxi.domain.model.PlayerBowlingRanking
@@ -14,6 +16,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 import java.util.Locale
 
 /**
@@ -35,34 +38,54 @@ import java.util.Locale
  */
 class RankingsViewModel @JvmOverloads constructor(
     application: Application,
-    private val getPlayerRankingsUseCase: GetPlayerRankingsUseCase = RepositoryProvider.provideGetPlayerRankingsUseCase(application)
+    private val getPlayerRankingsUseCase: GetPlayerRankingsUseCase = RepositoryProvider.provideGetPlayerRankingsUseCase(application),
+    private val playerProfileRepository: LocalPlayerProfileRepository = RepositoryProvider.getPlayerProfileRepository(application)
 ) : AndroidViewModel(application) {
 
     private val _searchQuery = MutableStateFlow("")
     private val _selectedTab = MutableStateFlow(RankingTab.BATSMEN)
     private val _sortByBatsmen = MutableStateFlow(BatsmenSort.RUNS)
     private val _sortByBowlers = MutableStateFlow(BowlersSort.WICKETS)
+    private val _editingProfileForPlayer = MutableStateFlow<String?>(null)
 
-    val uiState: StateFlow<RankingsUiState> = combine(
-        getPlayerRankingsUseCase(),
+    private data class FilterState(
+        val query: String,
+        val tab: RankingTab,
+        val sortBatsmen: BatsmenSort,
+        val sortBowlers: BowlersSort,
+        val editingPlayer: String?
+    )
+
+    private val filterStateFlow = combine(
         _searchQuery,
         _selectedTab,
         _sortByBatsmen,
-        _sortByBowlers
-    ) { data, query, tab, sortBatsmen, sortBowlers ->
-        val filteredBatsmen = filterAndSortBatsmen(data.batsmen, query, sortBatsmen)
-        val filteredBowlers = filterAndSortBowlers(data.bowlers, query, sortBowlers)
+        _sortByBowlers,
+        _editingProfileForPlayer
+    ) { query, tab, sortBatsmen, sortBowlers, editingPlayer ->
+        FilterState(query, tab, sortBatsmen, sortBowlers, editingPlayer)
+    }
+
+    val uiState: StateFlow<RankingsUiState> = combine(
+        getPlayerRankingsUseCase(),
+        playerProfileRepository.observeProfiles(),
+        filterStateFlow
+    ) { data, profiles, filters ->
+        val filteredBatsmen = filterAndSortBatsmen(data.batsmen, filters.query, filters.sortBatsmen)
+        val filteredBowlers = filterAndSortBowlers(data.bowlers, filters.query, filters.sortBowlers)
         RankingsUiState(
             isLoading = false,
-            selectedTab = tab,
-            searchQuery = query,
-            sortByBatsmen = sortBatsmen,
-            sortByBowlers = sortBowlers,
+            selectedTab = filters.tab,
+            searchQuery = filters.query,
+            sortByBatsmen = filters.sortBatsmen,
+            sortByBowlers = filters.sortBowlers,
             allBatsmen = data.batsmen,
             allBowlers = data.bowlers,
             filteredBatsmen = filteredBatsmen,
             filteredBowlers = filteredBowlers,
-            totalMatchesAnalyzed = data.totalMatchesAnalyzed
+            totalMatchesAnalyzed = data.totalMatchesAnalyzed,
+            allProfiles = profiles,
+            editingProfileForPlayer = filters.editingPlayer
         )
     }
         .flowOn(Dispatchers.Default) // Offload filtering and sorting away from Main thread
@@ -71,6 +94,48 @@ class RankingsViewModel @JvmOverloads constructor(
             started = SharingStarted.WhileSubscribed(5000),
             initialValue = RankingsUiState(isLoading = true)
         )
+
+    fun onRequestAddProfile(playerName: String) {
+        val clean = playerName.trim()
+        if (clean.isNotEmpty()) {
+            viewModelScope.launch {
+                playerProfileRepository.registerPlayerName(clean)
+                _editingProfileForPlayer.value = clean
+            }
+        }
+    }
+
+    fun dismissAddProfileDialog() {
+        _editingProfileForPlayer.value = null
+    }
+
+    fun onPhotoSelected(playerName: String, uri: Uri) {
+        val clean = playerName.trim()
+        if (clean.isEmpty()) return
+        viewModelScope.launch {
+            val saved = playerProfileRepository.saveImageFromUri(clean, uri)
+            if (saved != null) playerProfileRepository.updateProfilePhoto(clean, saved, null)
+            dismissAddProfileDialog()
+        }
+    }
+
+    fun onAvatarPresetSelected(playerName: String, icon: String) {
+        val clean = playerName.trim()
+        if (clean.isEmpty()) return
+        viewModelScope.launch {
+            playerProfileRepository.updateProfilePhoto(clean, null, icon)
+            dismissAddProfileDialog()
+        }
+    }
+
+    fun onRemovePhoto(playerName: String) {
+        val clean = playerName.trim()
+        if (clean.isEmpty()) return
+        viewModelScope.launch {
+            playerProfileRepository.updateProfilePhoto(clean, null, null)
+            dismissAddProfileDialog()
+        }
+    }
 
     fun onTabSelected(tab: RankingTab) {
         _selectedTab.value = tab

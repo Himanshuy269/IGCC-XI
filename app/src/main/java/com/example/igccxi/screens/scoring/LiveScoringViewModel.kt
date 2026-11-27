@@ -12,6 +12,7 @@ import com.example.igccxi.domain.model.MatchStatus
 import com.example.igccxi.domain.usecase.GetCurrentUserIdUseCase
 import com.example.igccxi.domain.usecase.GetMatchByIdUseCase
 import com.example.igccxi.domain.usecase.UpdateMatchUseCase
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -65,6 +66,18 @@ class LiveScoringViewModel @JvmOverloads constructor(
                                 canUndo = historyStack.isNotEmpty(),
                                 isLoading = false
                             )
+                        }
+
+                        // Auto-register match players so their profile avatars and records are active immediately
+                        viewModelScope.launch(Dispatchers.IO) {
+                            val names = mutableSetOf<String>()
+                            match.innings1.batters.forEach { b -> if (b.name.isNotBlank() && !b.name.startsWith("Striker", ignoreCase = true) && !b.name.startsWith("Non-Striker", ignoreCase = true)) names.add(b.name) }
+                            match.innings1.bowlers.forEach { bw -> if (bw.name.isNotBlank() && !bw.name.startsWith("Bowler", ignoreCase = true)) names.add(bw.name) }
+                            match.innings2?.batters?.forEach { b -> if (b.name.isNotBlank() && !b.name.startsWith("Striker", ignoreCase = true) && !b.name.startsWith("Non-Striker", ignoreCase = true)) names.add(b.name) }
+                            match.innings2?.bowlers?.forEach { bw -> if (bw.name.isNotBlank() && !bw.name.startsWith("Bowler", ignoreCase = true)) names.add(bw.name) }
+                            for (n in names) {
+                                playerProfileRepository.registerPlayerName(n)
+                            }
                         }
                     } else {
                         _uiState.update { it.copy(isLoading = false, errorMessage = "Match not found") }
@@ -161,7 +174,15 @@ class LiveScoringViewModel @JvmOverloads constructor(
         }
     }
 
-    fun recordWicket(dismissal: String, newBatterName: String?, isStrikerOut: Boolean = true) {
+    fun recordWicket(
+        dismissal: String,
+        newBatterName: String?,
+        isStrikerOut: Boolean = true,
+        isIllegalBall: Boolean = false,
+        extraRuns: Int = 0,
+        isWide: Boolean = false,
+        isNoBall: Boolean = false
+    ) {
         val current = _uiState.value.match ?: return
         val prevOvers = current.currentInnings.oversBowled
         pushHistory(current)
@@ -177,7 +198,11 @@ class LiveScoringViewModel @JvmOverloads constructor(
             match = current,
             dismissalDescription = dismissal,
             newBatterName = cleanNewBatter,
-            isStrikerOut = isStrikerOut
+            isStrikerOut = isStrikerOut,
+            isIllegalBall = isIllegalBall,
+            extraRuns = extraRuns,
+            isWide = isWide,
+            isNoBall = isNoBall
         )
         dismissWicketDialog()
         updateMatchInRepository(updated)
@@ -192,6 +217,35 @@ class LiveScoringViewModel @JvmOverloads constructor(
                 )
             }
         }
+    }
+
+    fun showRetireHurtDialog(batterId: String? = null) = _uiState.update {
+        it.copy(showRetireHurtDialog = true, retireHurtDefaultBatterId = batterId)
+    }
+
+    fun dismissRetireHurtDialog() = _uiState.update {
+        it.copy(showRetireHurtDialog = false, retireHurtDefaultBatterId = null)
+    }
+
+    fun retireHurt(batterId: String, newBatterName: String?, isRetiredOut: Boolean = false) {
+        val current = _uiState.value.match ?: return
+        pushHistory(current)
+
+        val cleanNewBatter = newBatterName?.trim()?.ifEmpty { null }
+        if (cleanNewBatter != null) {
+            viewModelScope.launch {
+                playerProfileRepository.registerPlayerName(cleanNewBatter)
+            }
+        }
+
+        val updated = ScoringEngine.retireHurt(
+            match = current,
+            batterId = batterId,
+            newBatterName = cleanNewBatter,
+            isRetiredOut = isRetiredOut
+        )
+        dismissRetireHurtDialog()
+        updateMatchInRepository(updated)
     }
 
     fun undoLastBall() {
@@ -367,7 +421,12 @@ class LiveScoringViewModel @JvmOverloads constructor(
         if (clean.isEmpty()) return
         viewModelScope.launch {
             playerProfileRepository.registerPlayerName(clean)
+            _uiState.update { it.copy(editingProfileForPlayer = clean) }
         }
+    }
+
+    suspend fun mergeProfiles(primary: String, duplicate: String): com.example.igccxi.domain.repository.MergeResult {
+        return playerProfileRepository.mergeProfiles(primary, duplicate)
     }
 
     private fun updateMatchInRepository(match: Match) {

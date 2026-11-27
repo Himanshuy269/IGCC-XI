@@ -55,6 +55,207 @@ import com.example.igccxi.ui.components.PlayerAutocompleteTextField
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
+fun RetireHurtDialog(
+    strikerName: String = "",
+    nonStrikerName: String = "",
+    strikerId: String = "",
+    nonStrikerId: String = "",
+    initialBatterId: String? = null,
+    existingBatterNames: List<String> = emptyList(),
+    isBattingAlone: Boolean = false,
+    allProfiles: List<PlayerProfile> = emptyList(),
+    onRequestAddProfile: (String) -> Unit = {},
+    onDismiss: () -> Unit,
+    onConfirm: (retiringBatterId: String, newBatterName: String, isRetiredOut: Boolean) -> Unit
+) {
+    val effectiveInitial = when {
+        initialBatterId == nonStrikerId && nonStrikerId.isNotBlank() -> false
+        else -> true // default to striker
+    }
+    var isStrikerRetiring by remember { mutableStateOf(effectiveInitial) }
+    var isRetiredOut by remember { mutableStateOf(false) }
+    var newBatter by remember { mutableStateOf("") }
+    var validationError by remember { mutableStateOf<String?>(null) }
+
+    val cleanName = newBatter.trim()
+    val isDuplicate = !isBattingAlone && cleanName.isNotEmpty() &&
+            existingBatterNames.any { it.trim().equals(cleanName, ignoreCase = true) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Surface(
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.errorContainer,
+                    modifier = Modifier.size(32.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Text("🏥", fontSize = 16.sp)
+                    }
+                }
+                Spacer(modifier = Modifier.width(8.dp))
+                Column {
+                    Text(
+                        text = if (isRetiredOut) "Retire Batter (Retired Out)" else "Retire Hurt / Illness",
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 17.sp
+                    )
+                    Text(
+                        text = "MCC Law 25: Batter leaves crease without bowler wicket",
+                        fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                // Rule note
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.padding(10.dp)) {
+                        Text(
+                            text = if (isRetiredOut) {
+                                "⚠️ Retired Out: Treated as a team dismissal. Bowler is NOT credited with a wicket, and legal balls do NOT advance."
+                            } else {
+                                "ℹ️ Retired Hurt (Not Out): Batter retires due to injury or illness. Team wickets count does NOT increment, bowler gets NO wicket, and over does NOT advance."
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+
+                // Retirement Type Selection
+                Text(
+                    text = "Retirement Reason:",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    FilterChip(
+                        selected = !isRetiredOut,
+                        onClick = { isRetiredOut = false },
+                        label = { Text("Retired Hurt (Not Out)", fontSize = 11.sp, fontWeight = FontWeight.Bold) },
+                        modifier = Modifier.weight(1.1f)
+                    )
+                    FilterChip(
+                        selected = isRetiredOut,
+                        onClick = { isRetiredOut = true },
+                        label = { Text("Retired Out", fontSize = 11.sp, fontWeight = FontWeight.Bold) },
+                        modifier = Modifier.weight(0.9f)
+                    )
+                }
+
+                // If 2 batters at crease: select who retires
+                if (!isBattingAlone && nonStrikerName.isNotBlank()) {
+                    Text(
+                        text = "Which batter is retiring?",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        FilterChip(
+                            selected = isStrikerRetiring,
+                            onClick = { isStrikerRetiring = true },
+                            label = { Text("${strikerName.ifEmpty { "Striker" }} (Striker)", fontSize = 11.5.sp, fontWeight = FontWeight.Bold) },
+                            modifier = Modifier.weight(1f)
+                        )
+                        FilterChip(
+                            selected = !isStrikerRetiring,
+                            onClick = { isStrikerRetiring = false },
+                            label = { Text("${nonStrikerName.ifEmpty { "Non-Striker" }} (Non-Striker)", fontSize = 11.5.sp, fontWeight = FontWeight.Bold) },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+
+                // Incoming replacement batter
+                if (!isBattingAlone) {
+                    PlayerAutocompleteTextField(
+                        value = newBatter,
+                        onValueChange = {
+                            newBatter = it
+                            validationError = null
+                        },
+                        label = "Replacement Batter Name *",
+                        placeholder = "Type name (e.g. Virat)",
+                        allProfiles = allProfiles,
+                        onRequestAddProfile = onRequestAddProfile,
+                        isError = isDuplicate || validationError != null,
+                        supportingText = {
+                            if (isDuplicate) {
+                                Text(
+                                    text = "Duplicate: '$cleanName' has already batted or is at crease",
+                                    color = MaterialTheme.colorScheme.error,
+                                    fontSize = 11.sp
+                                )
+                            } else if (validationError != null) {
+                                Text(
+                                    text = validationError ?: "",
+                                    color = MaterialTheme.colorScheme.error,
+                                    fontSize = 11.sp
+                                )
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                } else {
+                    Text(
+                        text = "⚡ Lone batter retiring hurt will complete the innings.",
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.error,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    if (isDuplicate) {
+                        validationError = "Duplicate player name not allowed in same innings"
+                        return@Button
+                    }
+                    if (!isBattingAlone && cleanName.isEmpty()) {
+                        validationError = "Please enter replacement batter name"
+                        return@Button
+                    }
+                    val targetId = if (isStrikerRetiring) strikerId else nonStrikerId
+                    onConfirm(targetId, cleanName, isRetiredOut)
+                },
+                enabled = !isDuplicate && (isBattingAlone || cleanName.isNotEmpty()),
+                colors = ButtonDefaults.buttonColors(containerColor = CricketWicketRed),
+                shape = RoundedCornerShape(10.dp)
+            ) {
+                Text(
+                    text = if (isRetiredOut) "Confirm Retired Out" else "Confirm Retire Hurt",
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancel")
+            }
+        }
+    )
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
 fun WicketDialog(
     existingBatterNames: List<String> = emptyList(),
     strikerName: String = "",
@@ -68,9 +269,16 @@ fun WicketDialog(
     allProfiles: List<PlayerProfile> = emptyList(),
     onRequestAddProfile: (String) -> Unit = {},
     onDismiss: () -> Unit,
-    onConfirm: (dismissal: String, newBatterName: String, isStrikerOut: Boolean) -> Unit
+    onConfirm: (
+        dismissal: String,
+        newBatterName: String,
+        isStrikerOut: Boolean,
+        isIllegalBall: Boolean,
+        isWide: Boolean,
+        isNoBall: Boolean
+    ) -> Unit
 ) {
-    val commonDismissals = listOf("Bowled", "Caught", "LBW", "Run Out", "Stumped", "Hit Wicket", "Boundary Paar")
+    val commonDismissals = listOf("Bowled", "Caught", "LBW", "Run Out", "Stumped", "Hit Wicket", "Retired Hurt", "Boundary Paar")
     var selectedDismissal by remember { mutableStateOf("Bowled") }
     var bowlerName by remember(currentBowlerName) { mutableStateOf(currentBowlerName.trim()) }
     var fielderName by remember { mutableStateOf("") }
@@ -78,6 +286,13 @@ fun WicketDialog(
     var isStrikerOut by remember { mutableStateOf(true) }
     var newBatter by remember { mutableStateOf("") }
     var validationError by remember { mutableStateOf<String?>(null) }
+    var deliveryMode by remember { mutableStateOf("Legal") } // "Legal", "Wide", "No-Ball"
+
+    val isRetireHurt = selectedDismissal.equals("Retired Hurt", ignoreCase = true)
+    val isRunOut = selectedDismissal.equals("Run Out", ignoreCase = true)
+    val isBoundaryPaar = selectedDismissal.equals("Boundary Paar", ignoreCase = true)
+    val isCaught = selectedDismissal.equals("Caught", ignoreCase = true)
+    val isStumped = selectedDismissal.equals("Stumped", ignoreCase = true)
 
     val effectiveBowler = bowlerName.trim().ifEmpty { currentBowlerName.trim() }
     val cleanFielder = fielderName.trim()
@@ -95,17 +310,24 @@ fun WicketDialog(
         }
         "LBW" -> if (effectiveBowler.isNotEmpty()) "lbw b $effectiveBowler" else "lbw"
         "Stumped" -> {
+            val suffix = if (deliveryMode == "Wide") " (wide)" else ""
             when {
-                cleanFielder.isNotEmpty() && effectiveBowler.isNotEmpty() -> "st $cleanFielder b $effectiveBowler"
-                cleanFielder.isNotEmpty() -> "st $cleanFielder"
-                effectiveBowler.isNotEmpty() -> "st b $effectiveBowler"
-                else -> "stumped"
+                cleanFielder.isNotEmpty() && effectiveBowler.isNotEmpty() -> "st $cleanFielder b $effectiveBowler$suffix"
+                cleanFielder.isNotEmpty() -> "st $cleanFielder$suffix"
+                effectiveBowler.isNotEmpty() -> "st b $effectiveBowler$suffix"
+                else -> "stumped$suffix"
             }
         }
         "Hit Wicket" -> if (effectiveBowler.isNotEmpty()) "hit wicket b $effectiveBowler" else "hit wicket"
         "Run Out" -> {
-            if (cleanFielder.isNotEmpty()) "run out ($cleanFielder)" else "run out"
+            val deliverySuffix = when (deliveryMode) {
+                "Wide" -> " (wide)"
+                "No-Ball" -> " (no-ball)"
+                else -> ""
+            }
+            if (cleanFielder.isNotEmpty()) "run out ($cleanFielder)$deliverySuffix" else "run out$deliverySuffix"
         }
+        "Retired Hurt" -> "Retired Hurt"
         "Boundary Paar" -> {
             if (effectiveBowler.isNotEmpty()) "boundary paar (b $effectiveBowler)" else "boundary paar"
         }
@@ -114,8 +336,8 @@ fun WicketDialog(
         }
     }
 
-    val isAllOutWicket = isBattingAlone || (currentWickets + 1 >= maxWickets)
-    val isTransitionToLoneBatsman = !isAllOutWicket && (currentWickets + 1 == maxWickets - 1)
+    val isAllOutWicket = isBattingAlone || (!isRetireHurt && currentWickets + 1 >= maxWickets)
+    val isTransitionToLoneBatsman = !isAllOutWicket && (!isRetireHurt && currentWickets + 1 == maxWickets - 1)
     val noNextBatterRequired = isAllOutWicket || isTransitionToLoneBatsman
     val cleanName = newBatter.trim()
     val isDuplicate = !noNextBatterRequired && cleanName.isNotEmpty() &&
@@ -174,7 +396,12 @@ fun WicketDialog(
                     commonDismissals.forEach { type ->
                         FilterChip(
                             selected = selectedDismissal == type,
-                            onClick = { selectedDismissal = type },
+                            onClick = {
+                                selectedDismissal = type
+                                if (type != "Run Out" && type != "Stumped") {
+                                    deliveryMode = "Legal"
+                                }
+                            },
                             label = { Text(type, fontSize = 12.sp, fontWeight = FontWeight.SemiBold) },
                             colors = FilterChipDefaults.filterChipColors(
                                 selectedContainerColor = CricketWicketContainer,
@@ -184,10 +411,53 @@ fun WicketDialog(
                     }
                 }
 
+                // Delivery type selection for Run Out and Stumped
+                if (isRunOut || isStumped) {
+                    Text(
+                        text = "Delivery Type:",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        listOf("Legal", "Wide", "No-Ball").forEach { mode ->
+                            if (isStumped && mode == "No-Ball") return@forEach
+
+                            FilterChip(
+                                selected = deliveryMode == mode,
+                                onClick = { deliveryMode = mode },
+                                label = { Text(mode, fontSize = 11.sp, fontWeight = FontWeight.Bold) },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
+
+                    if (deliveryMode != "Legal") {
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = CricketExtraAmber.copy(alpha = 0.15f),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = "⚠️ $deliveryMode delivery: Legal ball count will NOT advance and over will NOT complete.",
+                                color = MaterialTheme.colorScheme.onSurface,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(8.dp)
+                            )
+                        }
+                    }
+                }
+
                 // If 2 batters at crease: allow selecting who was dismissed
                 if (!isBattingAlone && nonStrikerName.isNotBlank()) {
                     Text(
-                        text = if (selectedDismissal.equals("Run Out", ignoreCase = true)) "Who was Run Out?" else "Batsman Dismissed:",
+                        text = if (selectedDismissal.equals("Run Out", ignoreCase = true)) "Who was Run Out?"
+                        else if (isRetireHurt) "Who is Retiring Hurt?"
+                        else "Batsman Dismissed:",
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -211,13 +481,8 @@ fun WicketDialog(
                     }
                 }
 
-                val isRunOut = selectedDismissal.equals("Run Out", ignoreCase = true)
-                val isBoundaryPaar = selectedDismissal.equals("Boundary Paar", ignoreCase = true)
-                val isCaught = selectedDismissal.equals("Caught", ignoreCase = true)
-                val isStumped = selectedDismissal.equals("Stumped", ignoreCase = true)
-
                 // Bowler section (for all dismissals where bowler is credited)
-                if (!isRunOut) {
+                if (!isRunOut && !isRetireHurt) {
                     PlayerAutocompleteTextField(
                         value = bowlerName,
                         onValueChange = { bowlerName = it },
@@ -301,21 +566,21 @@ fun WicketDialog(
                 // Dismissal Live Preview Card
                 Surface(
                     shape = RoundedCornerShape(10.dp),
-                    color = CricketWicketContainer.copy(alpha = 0.35f),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, CricketWicketRed.copy(alpha = 0.3f)),
+                    color = if (isRetireHurt) MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f) else CricketWicketContainer.copy(alpha = 0.35f),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, if (isRetireHurt) MaterialTheme.colorScheme.outlineVariant else CricketWicketRed.copy(alpha = 0.3f)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(modifier = Modifier.padding(10.dp)) {
                         val dismissedName = if (isStrikerOut) strikerName.ifEmpty { "Striker" } else nonStrikerName.ifEmpty { "Non-Striker" }
                         Text(
-                            text = "ðŸ”´ OUT: $dismissedName",
+                            text = if (isRetireHurt) "🏥 RETIRE HURT: $dismissedName" else "🔴 OUT: $dismissedName",
                             fontWeight = FontWeight.Bold,
                             fontSize = 12.sp,
-                            color = CricketWicketRed
+                            color = if (isRetireHurt) MaterialTheme.colorScheme.primary else CricketWicketRed
                         )
                         Spacer(modifier = Modifier.height(2.dp))
                         Text(
-                            text = "Scorecard notation: $constructedDismissal",
+                            text = if (isRetireHurt) "Scorecard notation: Retired Hurt (Over does NOT advance)" else "Scorecard notation: $constructedDismissal",
                             fontWeight = FontWeight.SemiBold,
                             fontSize = 12.sp,
                             color = MaterialTheme.colorScheme.onSurface
@@ -330,7 +595,7 @@ fun WicketDialog(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(
-                            text = "ðŸŽ¯ Final Wicket: Innings will be All Out ($maxWickets wickets down). No next batter required.",
+                            text = "🎯 Final Wicket: Innings will be All Out ($maxWickets wickets down). No next batter required.",
                             color = CricketWicketRed,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
@@ -344,7 +609,7 @@ fun WicketDialog(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(
-                            text = "âš¡ Gully Cricket Rule: All $maxWickets players have batted. The remaining not-out batter will continue batting alone until the final ${maxWickets}th wicket.",
+                            text = "⚡ Gully Cricket Rule: All $maxWickets players have batted. The remaining not-out batter will continue batting alone until the final ${maxWickets}th wicket.",
                             color = MaterialTheme.colorScheme.onSecondaryContainer,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
@@ -416,7 +681,10 @@ fun WicketDialog(
                     }
                     val nextName = if (noNextBatterRequired) "" else cleanName
                     val effectiveOut = if (isBattingAlone) true else isStrikerOut
-                    onConfirm(constructedDismissal, nextName, effectiveOut)
+                    val isIllegal = deliveryMode != "Legal"
+                    val isWide = deliveryMode == "Wide"
+                    val isNoBall = deliveryMode == "No-Ball"
+                    onConfirm(constructedDismissal, nextName, effectiveOut, isIllegal, isWide, isNoBall)
                 },
                 enabled = !isDuplicate && (noNextBatterRequired || cleanName.isNotEmpty()),
                 colors = ButtonDefaults.buttonColors(containerColor = CricketWicketRed),
@@ -424,6 +692,7 @@ fun WicketDialog(
             ) {
                 Text(
                     text = when {
+                        isRetireHurt -> "Confirm Retire Hurt"
                         isAllOutWicket -> "Confirm All Out"
                         isTransitionToLoneBatsman -> "Confirm (Lone Batsman)"
                         else -> "Confirm Out"
@@ -464,100 +733,138 @@ fun ExtrasDialog(
         },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                // 1. Byes (Law 23)
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(
-                        text = "Byes (Runs without bat/body contact - Bowler not charged):",
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                // Section 1: Illegal Deliveries (Wides & No-Balls) - Ball Re-bowled!
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = CricketExtraAmber.copy(alpha = 0.12f),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        listOf(1, 2, 3, 4).forEach { runs ->
-                            OutlinedButton(
-                                onClick = { onBye(runs) },
-                                modifier = Modifier.weight(1f),
-                                shape = RoundedCornerShape(8.dp)
+                        Text(
+                            text = "⚡ ILLEGAL DELIVERIES (Ball Re-bowled • Over Does NOT Advance):",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Black,
+                            color = Color(0xFFB45309)
+                        )
+
+                        // 1. Wides with runs (Law 22)
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(
+                                text = "Wide + Extras / Boundary (Bowler charged):",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
-                                Text("${runs}B", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                listOf(1 to "+1 Wd", 2 to "+2 Wd", 3 to "+3 Wd", 5 to "+5 Wd (4byes)").forEach { (runs, label) ->
+                                    OutlinedButton(
+                                        onClick = { onWide(runs) },
+                                        modifier = Modifier.weight(1f),
+                                        shape = RoundedCornerShape(8.dp)
+                                    ) {
+                                        Text(label, fontWeight = FontWeight.Bold, fontSize = 10.sp)
+                                    }
+                                }
+                            }
+                        }
+
+                        // 2. No Ball with runs off bat (Law 21)
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(
+                                text = "No Ball + Runs off Bat (Free hit follows):",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                listOf(0 to "Nb+0", 1 to "Nb+1", 2 to "Nb+2", 4 to "Nb+4", 6 to "Nb+6").forEach { (runs, label) ->
+                                    Button(
+                                        onClick = { onNoBall(runs) },
+                                        modifier = Modifier.weight(1f),
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = if (runs >= 4) CricketSixPurple else Color(0xFFEA580C)
+                                        ),
+                                        shape = RoundedCornerShape(8.dp)
+                                    ) {
+                                        Text(label, fontWeight = FontWeight.Bold, fontSize = 10.sp)
+                                    }
+                                }
                             }
                         }
                     }
                 }
 
-                // 2. Leg Byes (Law 24)
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(
-                        text = "Leg Byes (Runs off batsman body - Bowler not charged):",
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                // Section 2: Fielding Extras (Byes & Leg Byes) - Legal Deliveries
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        listOf(1, 2, 3, 4).forEach { runs ->
-                            OutlinedButton(
-                                onClick = { onLegBye(runs) },
-                                modifier = Modifier.weight(1f),
-                                shape = RoundedCornerShape(8.dp)
+                        Text(
+                            text = "🏏 FIELDING EXTRAS (Legal Delivery • Counts towards 6-ball over):",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Black,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+
+                        // 3. Byes (Law 23)
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(
+                                text = "Byes (Runs without bat/body contact - Bowler not charged):",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
-                                Text("${runs}Lb", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                listOf(1, 2, 3, 4).forEach { runs ->
+                                    OutlinedButton(
+                                        onClick = { onBye(runs) },
+                                        modifier = Modifier.weight(1f),
+                                        shape = RoundedCornerShape(8.dp)
+                                    ) {
+                                        Text("${runs}B", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                    }
+                                }
                             }
                         }
-                    }
-                }
 
-                // 3. Wides with runs (Law 22)
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(
-                        text = "Wide with extra runs / boundary:",
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        listOf(1 to "+1 Wd", 2 to "+2 Wd", 3 to "+3 Wd", 5 to "+5 Wd (4byes)").forEach { (runs, label) ->
-                            OutlinedButton(
-                                onClick = { onWide(runs) },
-                                modifier = Modifier.weight(1f),
-                                shape = RoundedCornerShape(8.dp)
+                        // 4. Leg Byes (Law 24)
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(
+                                text = "Leg Byes (Runs off batsman body - Bowler not charged):",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
-                                Text(label, fontWeight = FontWeight.Bold, fontSize = 10.sp)
-                            }
-                        }
-                    }
-                }
-
-                // 4. No Ball with runs off bat (Law 21)
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(
-                        text = "No Ball + Runs Scored off Bat (Free hit follows):",
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        listOf(0 to "Nb+0", 1 to "Nb+1", 2 to "Nb+2", 4 to "Nb+4", 6 to "Nb+6").forEach { (runs, label) ->
-                            Button(
-                                onClick = { onNoBall(runs) },
-                                modifier = Modifier.weight(1f),
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = if (runs >= 4) CricketSixPurple else Color(0xFFEA580C)
-                                ),
-                                shape = RoundedCornerShape(8.dp)
-                            ) {
-                                Text(label, fontWeight = FontWeight.Bold, fontSize = 10.sp)
+                                listOf(1, 2, 3, 4).forEach { runs ->
+                                    OutlinedButton(
+                                        onClick = { onLegBye(runs) },
+                                        modifier = Modifier.weight(1f),
+                                        shape = RoundedCornerShape(8.dp)
+                                    ) {
+                                        Text("${runs}Lb", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                    }
+                                }
                             }
                         }
                     }

@@ -234,7 +234,12 @@ class CreateMatchViewModel @JvmOverloads constructor(
         if (clean.isEmpty()) return
         viewModelScope.launch {
             playerProfileRepository.registerPlayerName(clean)
+            _uiState.update { it.copy(editingProfileForPlayer = clean) }
         }
+    }
+
+    suspend fun mergeProfiles(primary: String, duplicate: String): com.example.igccxi.domain.repository.MergeResult {
+        return playerProfileRepository.mergeProfiles(primary, duplicate)
     }
 
     fun createMatch(onMatchCreated: (String) -> Unit) {

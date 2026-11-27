@@ -46,7 +46,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -57,8 +59,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.igccxi.data.repository.RepositoryProvider
 import com.example.igccxi.domain.PdfScorecardExporter
 import com.example.igccxi.domain.model.MatchStatus
+import com.example.igccxi.ui.components.AddProfilePhotoDialog
 import com.example.igccxi.ui.components.BattingTable
 import com.example.igccxi.ui.components.BowlingTable
 import com.example.igccxi.ui.components.FallOfWicketsTable
@@ -66,6 +70,8 @@ import com.example.igccxi.ui.components.OversBreakdownView
 import com.example.igccxi.ui.components.StatusBadge
 import com.example.igccxi.ui.theme.CricketGold
 import com.example.igccxi.ui.theme.CricketGreenPrimary
+import com.example.igccxi.ui.theme.igccAppBackground
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -77,6 +83,10 @@ fun MatchDetailsScreen(
 ) {
     val context = LocalContext.current
     val uiState by viewModel.uiState.collectAsState()
+    val coroutineScope = rememberCoroutineScope()
+    val playerProfileRepo = remember { RepositoryProvider.getPlayerProfileRepository(context) }
+    val allProfiles by playerProfileRepo.observeProfiles().collectAsState(initial = emptyList())
+    var editingProfileForPlayer by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(matchId) {
         viewModel.loadMatch(matchId)
@@ -89,6 +99,10 @@ fun MatchDetailsScreen(
     var inningsTabIndex by remember { mutableIntStateOf(0) }
 
     Scaffold(
+        modifier = Modifier
+            .fillMaxSize()
+            .igccAppBackground(),
+        containerColor = Color.Transparent,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
             Column(
@@ -371,13 +385,17 @@ fun MatchDetailsScreen(
                     // Batting Table
                     BattingTable(
                         innings = currentInnings,
-                        isCommonPlayer = { match.isCommonPlayer(it) }
+                        isCommonPlayer = { match.isCommonPlayer(it) },
+                        allProfiles = allProfiles,
+                        onProfileClick = { editingProfileForPlayer = it }
                     )
 
                     // Bowling Table
                     BowlingTable(
                         innings = currentInnings,
-                        isCommonPlayer = { match.isCommonPlayer(it) }
+                        isCommonPlayer = { match.isCommonPlayer(it) },
+                        allProfiles = allProfiles,
+                        onProfileClick = { editingProfileForPlayer = it }
                     )
 
                     // Fall of Wickets Table
@@ -392,5 +410,35 @@ fun MatchDetailsScreen(
                 Spacer(modifier = Modifier.height(72.dp))
             }
         }
+    }
+
+    // Add / Edit Profile Photo Dialog from detailed scorecard
+    if (editingProfileForPlayer != null) {
+        val editingName = editingProfileForPlayer ?: ""
+        val currentProf = allProfiles.find { it.name.equals(editingName, ignoreCase = true) }
+        AddProfilePhotoDialog(
+            playerName = editingName,
+            currentProfile = currentProf,
+            onDismiss = { editingProfileForPlayer = null },
+            onPhotoSelected = { uri ->
+                coroutineScope.launch {
+                    val saved = playerProfileRepo.saveImageFromUri(editingName, uri)
+                    if (saved != null) playerProfileRepo.updateProfilePhoto(editingName, saved, null)
+                    editingProfileForPlayer = null
+                }
+            },
+            onAvatarPresetSelected = { icon ->
+                coroutineScope.launch {
+                    playerProfileRepo.updateProfilePhoto(editingName, null, icon)
+                    editingProfileForPlayer = null
+                }
+            },
+            onRemovePhoto = {
+                coroutineScope.launch {
+                    playerProfileRepo.updateProfilePhoto(editingName, null, null)
+                    editingProfileForPlayer = null
+                }
+            }
+        )
     }
 }

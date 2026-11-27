@@ -1,12 +1,15 @@
 package com.example.igccxi.ui.theme
 
 import android.app.Activity
+import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalView
@@ -61,6 +64,30 @@ private val DarkColorScheme = darkColorScheme(
     onError = Color(0xFF450A0A)
 )
 
+/**
+ * Standard atmospheric background gradient for IGCC XI screens,
+ * matching the serene mint-to-lavender design language.
+ */
+fun Modifier.igccAppBackground(darkTheme: Boolean = false): Modifier = this.background(
+    brush = if (darkTheme) {
+        Brush.verticalGradient(
+            colors = listOf(
+                Color(0xFF0D1814),
+                Color(0xFF0F1B16),
+                Color(0xFF12141F)
+            )
+        )
+    } else {
+        Brush.verticalGradient(
+            colors = listOf(
+                IgccBgGradientTop,
+                IgccBgGradientMid,
+                IgccBgGradientBottom
+            )
+        )
+    }
+)
+
 @Composable
 fun IGCCXITheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
@@ -73,8 +100,9 @@ fun IGCCXITheme(
         SideEffect {
             val window = (view.context as? Activity)?.window
             if (window != null) {
-                window.statusBarColor = colorScheme.surface.toArgb()
-                WindowCompat.getInsetsController(window, view).isAppearanceLightStatusBars = !darkTheme
+                val controller = WindowCompat.getInsetsController(window, view)
+                controller.isAppearanceLightStatusBars = !darkTheme
+                controller.isAppearanceLightNavigationBars = !darkTheme
             }
         }
     }

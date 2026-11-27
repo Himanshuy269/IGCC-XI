@@ -256,15 +256,31 @@ fun ScoreBoardCard(
                     }
                 }
 
-                // Over Progress (6 Balls Indicator)
+                // Over Progress (6 Legal Balls Indicator + Extras count)
+                val currentOverExtras = androidx.compose.runtime.remember(innings.recentBalls, innings.ballsBowledInOver) {
+                    var legalFound = 0
+                    var illegalCount = 0
+                    for (i in innings.recentBalls.indices.reversed()) {
+                        val b = innings.recentBalls[i]
+                        if (b.isActuallyLegalBall) {
+                            legalFound++
+                            if (legalFound > innings.ballsBowledInOver) break
+                        } else {
+                            illegalCount++
+                        }
+                    }
+                    illegalCount
+                }
+
                 Spacer(modifier = Modifier.height(12.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    val extrasText = if (currentOverExtras > 0) " (+$currentOverExtras extras)" else ""
                     Text(
-                        text = "Balls in current over (${innings.ballsBowledInOver}/6):",
+                        text = "Legal balls in over: ${innings.ballsBowledInOver}/6$extrasText",
                         fontSize = 11.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = Color.White.copy(alpha = 0.85f)

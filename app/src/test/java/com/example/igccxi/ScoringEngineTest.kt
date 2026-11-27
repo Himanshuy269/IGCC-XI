@@ -115,6 +115,148 @@ class ScoringEngineTest {
     }
 
     @Test
+    fun testSixConsecutiveWidesNeverCompleteOver() {
+        var m = match
+        // Bowler bowls 6 consecutive wides
+        for (i in 1..6) {
+            m = ScoringEngine.recordWide(m, 1)
+        }
+
+        // Extras should be 6
+        assertEquals(6, m.currentInnings.totalRuns)
+        assertEquals(6, m.currentInnings.extras.wides)
+        // Crucial: 6 illegal balls must NEVER advance ballsBowledInOver and NEVER complete the over!
+        assertEquals(0, m.currentInnings.ballsBowledInOver)
+        assertEquals(0, m.currentInnings.oversBowled)
+
+        val starc = m.currentInnings.getCurrentBowler()
+        assertEquals(0, starc?.oversBowled)
+        assertEquals(0, starc?.ballsBowledInOver)
+        assertEquals(6, starc?.runsConceded)
+    }
+
+    @Test
+    fun testSixConsecutiveNoBallsNeverCompleteOver() {
+        var m = match
+        // Bowler bowls 6 consecutive no balls
+        for (i in 1..6) {
+            m = ScoringEngine.recordNoBall(m, runsOffBat = 0)
+        }
+
+        assertEquals(6, m.currentInnings.totalRuns)
+        assertEquals(6, m.currentInnings.extras.noBalls)
+        assertEquals(0, m.currentInnings.ballsBowledInOver)
+        assertEquals(0, m.currentInnings.oversBowled)
+    }
+
+    @Test
+    fun testOverCompletesOnlyOnSixStrictlyLegalDeliveriesWithInterspersedIllegalBalls() {
+        var m = match
+        // 1st legal ball
+        m = ScoringEngine.recordRuns(m, 1)
+        assertEquals(1, m.currentInnings.ballsBowledInOver)
+
+        // 3 consecutive wides
+        m = ScoringEngine.recordWide(m, 1)
+        m = ScoringEngine.recordWide(m, 1)
+        m = ScoringEngine.recordWide(m, 1)
+        assertEquals(1, m.currentInnings.ballsBowledInOver) // Still 1!
+        assertEquals(0, m.currentInnings.oversBowled)
+
+        // 2 no-balls
+        m = ScoringEngine.recordNoBall(m, 0)
+        m = ScoringEngine.recordNoBall(m, 0)
+        assertEquals(1, m.currentInnings.ballsBowledInOver) // Still 1!
+        assertEquals(0, m.currentInnings.oversBowled)
+
+        // 4 more legal balls (total 5 legal)
+        for (i in 1..4) {
+            m = ScoringEngine.recordRuns(m, 0)
+        }
+        assertEquals(5, m.currentInnings.ballsBowledInOver)
+        assertEquals(0, m.currentInnings.oversBowled)
+
+        // 6th legal ball completes the over!
+        m = ScoringEngine.recordRuns(m, 0)
+        assertEquals(0, m.currentInnings.ballsBowledInOver)
+        assertEquals(1, m.currentInnings.oversBowled)
+    }
+
+    @Test
+    fun testRetireHurtReplacesBatterWithoutCreditingBowlerWicketOrAdvancingOver() {
+        val rohitId = match.currentInnings.getStriker()?.id ?: ""
+        val m1 = ScoringEngine.retireHurt(
+            match = match,
+            batterId = rohitId,
+            newBatterName = "Gill",
+            isRetiredOut = false
+        )
+
+        // Team wickets does not increment on Retired Hurt (Law 25)
+        assertEquals(0, m1.currentInnings.wickets)
+        // Over and balls do not advance
+        assertEquals(0, m1.currentInnings.ballsBowledInOver)
+        assertEquals(0, m1.currentInnings.oversBowled)
+
+        // Bowler should have 0 wickets
+        val bowler = m1.currentInnings.getCurrentBowler()
+        assertEquals(0, bowler?.wickets)
+        assertEquals(0, bowler?.ballsBowledInOver)
+
+        // Rohit should be marked retired hurt
+        val rohit = m1.currentInnings.batters.find { it.id == rohitId }
+        assertTrue(rohit?.isOut == true)
+        assertEquals("Retired Hurt", rohit?.dismissal)
+        assertEquals(0, rohit?.ballsFaced)
+
+        // Gill should now be on strike
+        val striker = m1.currentInnings.getStriker()
+        assertEquals("Gill", striker?.name)
+    }
+
+    @Test
+    fun testRecordWicketWithRetiredHurtDelegatesProperly() {
+        val rohitId = match.currentInnings.getStriker()?.id ?: ""
+        val m1 = ScoringEngine.recordWicket(
+            match = match,
+            dismissalDescription = "Retired Hurt",
+            newBatterName = "Gill",
+            isStrikerOut = true
+        )
+
+        assertEquals(0, m1.currentInnings.wickets)
+        assertEquals(0, m1.currentInnings.ballsBowledInOver)
+        val bowler = m1.currentInnings.getCurrentBowler()
+        assertEquals(0, bowler?.wickets)
+
+        val rohit = m1.currentInnings.batters.find { it.id == rohitId }
+        assertTrue(rohit?.isOut == true)
+        assertEquals("Retired Hurt", rohit?.dismissal)
+    }
+
+    @Test
+    fun testWicketOnWideDoesNotAdvanceLegalBallsInOver() {
+        // Run out on a wide
+        val m1 = ScoringEngine.recordWicket(
+            match = match,
+            dismissalDescription = "run out (Kohli) (wide)",
+            newBatterName = "Gill",
+            isStrikerOut = true,
+            isIllegalBall = true,
+            isWide = true
+        )
+
+        // Wicket is recorded
+        assertEquals(1, m1.currentInnings.wickets)
+        // Extra run from wide
+        assertEquals(1, m1.currentInnings.totalRuns)
+        assertEquals(1, m1.currentInnings.extras.wides)
+        // Legal ball does NOT advance on wide dismissal
+        assertEquals(0, m1.currentInnings.ballsBowledInOver)
+        assertEquals(0, m1.currentInnings.oversBowled)
+    }
+
+    @Test
     fun testOverCompletionSwapsStrikeAndIncrementsOver() {
         var current = match
         // Bowl 5 dot balls

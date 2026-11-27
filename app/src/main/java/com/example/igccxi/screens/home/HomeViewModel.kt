@@ -88,10 +88,12 @@ class HomeViewModel @JvmOverloads constructor(
             it.status == MatchStatus.INNINGS_2
         }
         val completed = matches.filter { it.status == MatchStatus.COMPLETED }
+        val upcoming = matches.filter { it.status == MatchStatus.NOT_STARTED }
 
         HomeUiState(
             liveMatches = live,
             recentMatches = completed,
+            upcomingMatches = upcoming,
             currentUserId = uid,
             activeUsersCount = maxOf(activeUsers, 1),
             isLoading = false,

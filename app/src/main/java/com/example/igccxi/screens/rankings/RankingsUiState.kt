@@ -2,6 +2,7 @@ package com.example.igccxi.screens.rankings
 
 import com.example.igccxi.domain.model.PlayerBattingRanking
 import com.example.igccxi.domain.model.PlayerBowlingRanking
+import com.example.igccxi.domain.model.PlayerProfile
 
 enum class RankingTab {
     BATSMEN,
@@ -31,5 +32,7 @@ data class RankingsUiState(
     val filteredBowlers: List<PlayerBowlingRanking> = emptyList(),
     val sortByBatsmen: BatsmenSort = BatsmenSort.RUNS,
     val sortByBowlers: BowlersSort = BowlersSort.WICKETS,
-    val totalMatchesAnalyzed: Int = 0
+    val totalMatchesAnalyzed: Int = 0,
+    val allProfiles: List<PlayerProfile> = emptyList(),
+    val editingProfileForPlayer: String? = null
 )
