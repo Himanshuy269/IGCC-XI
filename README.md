@@ -12,20 +12,40 @@ A modern, fast, and production-ready Android cricket scoring app tailored for cr
 
 ## ✨ Features
 
-- **⚡ Live Ball-by-Ball Scoring**: Record runs (0–6), wickets, and extras (wides, no-balls with MCC Free-Hit rule, byes, leg-byes) with undo support.
-- **🏏 Gully Cricket Friendly**:
+### 🎨 Modern Adaptive UI & Navigation
+- **Responsive Layout**: Automatically adapts between a **mobile bottom navigation bar** and a **tablet/desktop left workspace sidebar** (`Home`, `Scorecards`, `Rankings`, `+ Create match`, `Active scorers`, `Help & support`) for wide screens (`>= 768dp`).
+- **Unified Design System**: Soft mint-to-lavender gradient canvas, crisp white cards with subtle borders, deep forest green (`#126442`) accents, and full **edge-to-edge** system bar inset handling.
+- **Quick Header Actions**: Direct access to **Update app** and the **Player profile** directory from every top-level screen.
+
+### 🏠 Home Dashboard
+- **Time-Aware Greeting & Quick Actions**: Dynamic morning/afternoon/evening greeting with `+ Create match` and live `Active scorers` presence pill.
+- **Season Summary Cards**: At-a-glance counts for **Total matches**, **Live ongoing** (with `LIVE` badge), **Completed**, and **Upcoming** matches.
+- **On the Pitch**: Live match cards with real-time scores, target equations, `CRR` / `RRR`, live striker & bowler pills, and one-tap **Live scorecard** access.
+- **Recent Results**: Clean match result table on wide screens and compact result cards on mobile.
+
+### 📖 The Scorebook (Scorecards)
+- **Smart Search & Date Filters**: Search by team or match, filter by **All dates**, **Today**, **Tomorrow**, or pick any date via **Calendar**.
+- **Status Segmented Tabs**: Filter across **All**, **Live**, **Completed**, and **Upcoming** matches with live counters.
+- **Card Actions**: Open live scoring or full match details, export **PDF scorecards**, or delete matches created by you.
+
+### 🏆 The Game Changers (Rankings & Leaderboards)
+- **Batting & Bowling Toggle Row**: Switch cleanly between **Batting Ranking** and **Bowling Ranking** with animated transitions.
+- **Leader Highlight Cards**: Dedicated **Batting Leader** and **Bowling Leader** cards with player avatars and key season stats.
+- **Detailed Stats & Sorting**:
+  - **Batsmen**: `RUNS`, **4s**, **6s**, `AVG`, `SR`, innings, and highest score — sortable by **Runs**, **Sixes (6s)**, **Strike Rate**, or **Highest**.
+  - **Bowlers**: `WKTS`, **Maiden Overs (`MDN`)**, `ECON`, `AVG`, overs, and best figures — sortable by **Wickets**, **Economy**, or **Maidens**.
+- **Player Profiles & Avatars**: Tap any player to customize their profile photo or avatar preset, with unified duplicate-player matching.
+
+### ⚡ Live Scoring & Gully Cricket Rules
+- **Live Ball-by-Ball Scoring**: Record runs (0–6), wickets, and extras (wides, no-balls with MCC Free-Hit rule, byes, leg-byes) with undo support and live commentary ticker.
+- **Gully Cricket Friendly**:
   - **Custom Team Sizes**: Play with any number of players per side (e.g., 5, 7, 11).
   - **Last Man Standing**: In an $X$-player team, all $X$ wickets must fall; lone batters can continue batting.
-  - **Common Player Slot (Odd Total)**: When the total number of players across both teams is odd, configure a common player who bats and bowls for both teams, marked with a distinctive blue **CMN** tag.
-  - **Boundary Paar Rule**: Dedicated dismissal mode ("Boundary Paar") for balls hit directly outside playing grounds or over boundaries.
-- **🧭 Bottom Navigation**: 
-  - **Home**: Club stats overview, featured live match, and quick action cards.
-  - **Scorecards**: Full match archive with live filter chips (All / Live / Finished), date picker filter, and search.
-  - **Leaderboard & Rankings**: Comprehensive player rankings for runs, wickets, and club achievements.
-- **👥 Active Users Counter**: Live pill counter displaying active viewers currently connected via Firestore presence.
-- **📄 PDF Scorecard Export**: Export and share professional match summary PDFs directly from the app.
-- **📲 Direct In-App Updates**: Seamless update checks against GitHub Releases with background download and installation.
-- **📱 Clean Edge-to-Edge Design**: Full edge-to-edge Material 3 layout flush against system notification and navigation bars.
+  - **Common Player Slot (Odd Total)**: Configure a common player who bats and bowls for both teams, marked with a **CMN** badge.
+  - **Boundary Paar Rule**: Dedicated dismissal mode for balls hit directly outside playing grounds.
+- **👥 Active Scorers Presence**: Live counter displaying active users connected via Firestore presence.
+- **📄 PDF Scorecard Export**: Export and share full match scorecard PDFs (batting, bowling, fall of wickets, overs breakdown).
+- **📲 Direct In-App Updates**: Seamless update checks against GitHub Releases with background APK download and installation.
 
 ---
 
@@ -37,8 +57,8 @@ For an in-depth breakdown of the design patterns, Kotlin Coroutines, reactive da
 - **Architecture**: Clean Architecture (Domain, Data, UI / Presentation) + MVVM pattern
 - **Concurrency & Reactivity**: Kotlin Coroutines, `Flow`, and `StateFlow` with off-thread `flowOn(Dispatchers.Default)`
 - **Cloud Backend**: Google Cloud Firestore (real-time listeners and offline caching)
-- **Navigation**: Jetpack Navigation Compose with animated transitions
-- **Testing**: Comprehensive unit test suite covering scoring engine, rankings, and use cases
+- **Navigation**: Jetpack Navigation Compose with animated transitions and adaptive sidebar/bottom bar shell
+- **Testing**: Unit test suite covering scoring engine, rankings, player similarity, and use cases
 - **CI/CD**: GitHub Actions automated release pipeline for signed APK artifacts
 
 ---
@@ -48,7 +68,7 @@ For an in-depth breakdown of the design patterns, Kotlin Coroutines, reactive da
 ### Prerequisites
 - Android Studio Ladybug / Meerkat or later
 - JDK 17 or 21 (bundled JBR recommended)
-- Android SDK 35 (minSdk 24)
+- Android SDK 35+ (minSdk 24)
 
 ### Clone & Build
 ```bash
