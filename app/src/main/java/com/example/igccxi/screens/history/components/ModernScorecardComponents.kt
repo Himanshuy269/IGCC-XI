@@ -564,17 +564,6 @@ fun ModernScorecardMatchCard(
                                 .clickable(onClick = onSharePdf)
                         )
                     }
-                    if (onDeleteMatch != null) {
-                        Icon(
-                            imageVector = Icons.Default.DeleteOutline,
-                            contentDescription = "Delete Match",
-                            tint = Color(0xFFDC2626),
-                            modifier = Modifier
-                                .size(18.dp)
-                                .clip(RoundedCornerShape(4.dp))
-                                .clickable(onClick = onDeleteMatch)
-                        )
-                    }
                     Icon(
                         imageVector = Icons.Default.NorthEast,
                         contentDescription = "Open",
