@@ -1,0 +1,331 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>IGCC XI — Cricket Live Scoring & Community</title>
+    <style>
+        html, body {
+            width: 100%;
+            height: 100%;
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            background: #F2F8F5;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+        }
+
+        #ComposeTarget {
+            width: 100%;
+            height: 100%;
+            display: block;
+            outline: none;
+        }
+    </style>
+    <script type="module">
+        import { initializeApp, getApps, getApp } from "https://www.gstatic.com/firebasejs/11.0.1/firebase-app.js";
+        import {
+            getFirestore,
+            collection,
+            doc,
+            getDoc,
+            getDocs,
+            setDoc,
+            deleteDoc,
+            onSnapshot,
+            query,
+            orderBy
+        } from "https://www.gstatic.com/firebasejs/11.0.1/firebase-firestore.js";
+        import {
+            getAuth,
+            signInAnonymously,
+            onAuthStateChanged
+        } from "https://www.gstatic.com/firebasejs/11.0.1/firebase-auth.js";
+
+        const firebaseConfig = {
+            apiKey: "AIzaSyBV5iPKorVWR_77ox1eecXrq_q4-0k1NhI",
+            authDomain: "igcc-xi.firebaseapp.com",
+            projectId: "igcc-xi",
+            storageBucket: "igcc-xi.firebasestorage.app",
+            messagingSenderId: "324865321846",
+            appId: "1:324865321846:web:33d2861ae22de1c329a857"
+        };
+
+        const ACTIVE_THRESHOLD_MS = 5 * 60 * 1000;
+
+        // Initialize Firebase only once and reuse instances
+        const app = getApps().length === 0 ? initializeApp(firebaseConfig) : getApp();
+        const db = getFirestore(app);
+        const auth = getAuth(app);
+
+        function sanitizeInnings(inn, fallbackBat, fallbackBowl, num) {
+            const safe = inn || {};
+            return {
+                inningsNumber: typeof safe.inningsNumber === "number" ? safe.inningsNumber : num,
+                battingTeam: String(safe.battingTeam || fallbackBat || ""),
+                bowlingTeam: String(safe.bowlingTeam || fallbackBowl || ""),
+                totalRuns: Number(safe.totalRuns || 0),
+                wickets: Number(safe.wickets || 0),
+                oversBowled: Number(safe.oversBowled || 0),
+                ballsBowledInOver: Number(safe.ballsBowledInOver || 0),
+                isCompleted: Boolean(safe.isCompleted),
+                currentStrikerId: String(safe.currentStrikerId || ""),
+                currentNonStrikerId: String(safe.currentNonStrikerId || ""),
+                currentBowlerId: String(safe.currentBowlerId || ""),
+                batters: Array.isArray(safe.batters) ? safe.batters : [],
+                bowlers: Array.isArray(safe.bowlers) ? safe.bowlers : [],
+                extras: safe.extras || { wides: 0, noBalls: 0, byes: 0, legByes: 0 },
+                recentBalls: Array.isArray(safe.recentBalls) ? safe.recentBalls : [],
+                fallOfWickets: Array.isArray(safe.fallOfWickets) ? safe.fallOfWickets : []
+            };
+        }
+
+        function sanitizeMatchForFirestore(raw, docId, uid) {
+            const teamA = String(raw.teamA || "").trim();
+            const teamB = String(raw.teamB || "").trim();
+            const payload = {
+                id: docId,
+                teamA: teamA,
+                teamB: teamB,
+                date: String(raw.date || new Date().toISOString().split("T")[0]),
+                totalOvers: Number(raw.totalOvers || 20),
+                playersPerTeam: Number(raw.playersPerTeam || 11),
+                status: String(raw.status || "NOT_STARTED"),
+                scorerId: String(raw.scorerId || uid || ""),
+                currentInningsNumber: Number(raw.currentInningsNumber || 1),
+                innings1: sanitizeInnings(raw.innings1, teamA, teamB, 1),
+                result: String(raw.result || ""),
+                tossWinner: String(raw.tossWinner || teamA),
+                tossDecision: String(raw.tossDecision || "bat"),
+                commonPlayerName: String(raw.commonPlayerName || ""),
+                hasCommonPlayer: Boolean(raw.hasCommonPlayer),
+                createdAt: Number(raw.createdAt || Date.now())
+            };
+            if (raw.innings2 != null) {
+                payload.innings2 = sanitizeInnings(raw.innings2, teamB, teamA, 2);
+            }
+            if (raw.target != null) {
+                payload.target = Number(raw.target);
+            }
+            return payload;
+        }
+
+        let activeTimestamps = [];
+        let singleMatchUnsub = null;
+
+        function computeActiveCount() {
+            const cutoff = Date.now() - ACTIVE_THRESHOLD_MS;
+            const count = activeTimestamps.filter((ts) => ts >= cutoff).length;
+            return Math.max(count, 1);
+        }
+
+        async function recordPresenceHeartbeat(uid) {
+            if (!uid) return;
+            try {
+                await setDoc(doc(db, "active_users", uid), {
+                    uid: uid,
+                    lastActiveAt: Date.now(),
+                    appVersion: "2.4.0",
+                    platform: "Web"
+                });
+            } catch (e) {
+                console.warn("Presence heartbeat skipped:", e.message);
+            }
+        }
+
+        window.igccFirebase = {
+            matchesJson: "[]",
+            activeUsersCount: 1,
+            currentUserId: "",
+            isLoaded: false,
+            error: "",
+            lastMutationStatus: "",
+
+            async ensureAuth() {
+                if (auth.currentUser) {
+                    this.currentUserId = auth.currentUser.uid;
+                    return auth.currentUser.uid;
+                }
+                const cred = await signInAnonymously(auth);
+                this.currentUserId = cred.user.uid;
+                return cred.user.uid;
+            },
+
+            async fetchMatchesOnce() {
+                const q = query(collection(db, "matches"), orderBy("createdAt", "desc"));
+                const snap = await getDocs(q);
+                const list = [];
+                snap.forEach((d) => {
+                    const data = d.data();
+                    data.id = d.id;
+                    list.push(data);
+                });
+                this.matchesJson = JSON.stringify(list);
+                return this.matchesJson;
+            },
+
+            async getMatchById(matchId) {
+                const snap = await getDoc(doc(db, "matches", matchId));
+                if (!snap.exists()) return "";
+                const data = snap.data();
+                data.id = snap.id;
+                return JSON.stringify(data);
+            },
+
+            observeMatchById(matchId, onUpdate) {
+                if (singleMatchUnsub) {
+                    singleMatchUnsub();
+                    singleMatchUnsub = null;
+                }
+                if (!matchId) return;
+                singleMatchUnsub = onSnapshot(doc(db, "matches", matchId), (snap) => {
+                    if (snap.exists()) {
+                        const data = snap.data();
+                        data.id = snap.id;
+                        onUpdate(JSON.stringify(data));
+                    } else {
+                        onUpdate("");
+                    }
+                });
+            },
+
+            async createMatch(matchJson) {
+                try {
+                    const uid = await this.ensureAuth();
+                    const raw = JSON.parse(matchJson);
+                    const newRef = raw.id ? doc(db, "matches", raw.id) : doc(collection(db, "matches"));
+                    const payload = sanitizeMatchForFirestore(raw, newRef.id, uid);
+                    payload.scorerId = uid;
+                    await setDoc(newRef, payload);
+                    this.lastMutationStatus = "OK:" + newRef.id;
+                    if (typeof window.onIgccMutationResult === "function") {
+                        window.onIgccMutationResult("OK:" + newRef.id);
+                    }
+                } catch (e) {
+                    console.error("Create match error:", e);
+                    this.lastMutationStatus = "ERR:" + (e.message || "Create failed");
+                    if (typeof window.onIgccMutationResult === "function") {
+                        window.onIgccMutationResult(this.lastMutationStatus);
+                    }
+                }
+            },
+
+            async updateMatch(matchId, matchJson) {
+                try {
+                    const uid = await this.ensureAuth();
+                    const raw = JSON.parse(matchJson);
+                    const payload = sanitizeMatchForFirestore(raw, matchId, uid);
+                    await setDoc(doc(db, "matches", matchId), payload);
+                    this.lastMutationStatus = "OK:" + matchId;
+                    if (typeof window.onIgccMutationResult === "function") {
+                        window.onIgccMutationResult("OK:" + matchId);
+                    }
+                } catch (e) {
+                    console.error("Update match error:", e);
+                    this.lastMutationStatus = "ERR:" + (e.message || "Update failed");
+                    if (typeof window.onIgccMutationResult === "function") {
+                        window.onIgccMutationResult(this.lastMutationStatus);
+                    }
+                }
+            },
+
+            async deleteMatch(matchId) {
+                try {
+                    await this.ensureAuth();
+                    await deleteDoc(doc(db, "matches", matchId));
+                    this.lastMutationStatus = "OK:DELETED";
+                    if (typeof window.onIgccMutationResult === "function") {
+                        window.onIgccMutationResult("OK:DELETED");
+                    }
+                } catch (e) {
+                    console.error("Delete match error:", e);
+                    this.lastMutationStatus = "ERR:" + (e.message || "Delete failed");
+                    if (typeof window.onIgccMutationResult === "function") {
+                        window.onIgccMutationResult(this.lastMutationStatus);
+                    }
+                }
+            }
+        };
+
+        // 1. Auth Listener & Anonymous Sign-In
+        onAuthStateChanged(auth, (user) => {
+            if (user) {
+                window.igccFirebase.currentUserId = user.uid;
+                if (typeof window.onIgccAuthUpdated === "function") {
+                    window.onIgccAuthUpdated(user.uid);
+                }
+                recordPresenceHeartbeat(user.uid);
+            } else {
+                signInAnonymously(auth).catch((e) => {
+                    console.warn("Anonymous auth warning:", e.message);
+                });
+            }
+        });
+
+        setInterval(() => {
+            if (auth.currentUser) {
+                recordPresenceHeartbeat(auth.currentUser.uid);
+            }
+        }, 120000);
+
+        // 2. Real-time Matches Listener (ordered by createdAt desc)
+        try {
+            const matchesQuery = query(collection(db, "matches"), orderBy("createdAt", "desc"));
+            onSnapshot(matchesQuery, (snapshot) => {
+                const list = [];
+                snapshot.forEach((d) => {
+                    const data = d.data();
+                    data.id = d.id;
+                    list.push(data);
+                });
+                window.igccFirebase.matchesJson = JSON.stringify(list);
+                window.igccFirebase.isLoaded = true;
+                window.igccFirebase.error = "";
+                if (typeof window.onIgccMatchesUpdated === "function") {
+                    window.onIgccMatchesUpdated(window.igccFirebase.matchesJson);
+                }
+            }, (err) => {
+                console.error("Firestore matches listener error:", err);
+                window.igccFirebase.error = err.message || "Failed to load matches";
+                window.igccFirebase.isLoaded = true;
+                if (typeof window.onIgccMatchesUpdated === "function") {
+                    window.onIgccMatchesUpdated(window.igccFirebase.matchesJson);
+                }
+            });
+
+            // 3. Real-time Active Users Listener (5-minute threshold matching Android)
+            onSnapshot(collection(db, "active_users"), (snapshot) => {
+                const ts = [];
+                snapshot.forEach((d) => {
+                    const v = d.data()?.lastActiveAt;
+                    if (typeof v === "number") ts.push(v);
+                });
+                activeTimestamps = ts;
+                const count = computeActiveCount();
+                window.igccFirebase.activeUsersCount = count;
+                if (typeof window.onIgccActiveUsersUpdated === "function") {
+                    window.onIgccActiveUsersUpdated(count);
+                }
+            }, (err) => {
+                console.warn("Firestore active_users listener error:", err);
+            });
+
+            setInterval(() => {
+                const count = computeActiveCount();
+                window.igccFirebase.activeUsersCount = count;
+                if (typeof window.onIgccActiveUsersUpdated === "function") {
+                    window.onIgccActiveUsersUpdated(count);
+                }
+            }, 30000);
+        } catch (e) {
+            console.error("Firebase setup error:", e);
+            window.igccFirebase.error = e.message || "Firebase setup error";
+            window.igccFirebase.isLoaded = true;
+        }
+    </script>
+</head>
+<body>
+    <canvas id="ComposeTarget"></canvas>
+    <script type="application/javascript" src="webApp.js"></script>
+</body>
+</html>
