@@ -419,8 +419,9 @@ fun ModernScorecardMatchCard(
                     )
                 }
 
+                val dateTimeStr = match.formattedDateTime.ifBlank { match.date.ifBlank { "Recent" } }
                 Text(
-                    text = if (isLive) "Today • 4:30 PM" else match.date.ifBlank { "Recent" },
+                    text = dateTimeStr,
                     fontSize = 11.sp,
                     color = IgccTextMuted
                 )

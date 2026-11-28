@@ -207,7 +207,7 @@ fun IgccSidebar(
                         }
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            text = "Active scorers",
+                            text = "Active users",
                             fontWeight = FontWeight.Bold,
                             fontSize = 12.sp,
                             color = IgccTextPrimary

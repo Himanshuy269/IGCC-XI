@@ -9,6 +9,7 @@ data class CreateMatchUiState(
     val teamA: String = "",
     val teamB: String = "",
     val date: String = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date()),
+    val time: String = SimpleDateFormat("hh:mm a", Locale.getDefault()).format(Date()),
     val totalOvers: Int = 20,
     val customOversText: String = "20",
     val isCustomSelected: Boolean = false,

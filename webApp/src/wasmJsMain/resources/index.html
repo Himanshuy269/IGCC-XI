@@ -39,7 +39,9 @@
         import {
             getAuth,
             signInAnonymously,
-            onAuthStateChanged
+            onAuthStateChanged,
+            setPersistence,
+            browserSessionPersistence
         } from "https://www.gstatic.com/firebasejs/11.0.1/firebase-auth.js";
 
         const firebaseConfig = {
@@ -247,18 +249,28 @@
             }
         };
 
-        // 1. Auth Listener & Anonymous Sign-In
-        onAuthStateChanged(auth, (user) => {
-            if (user) {
-                window.igccFirebase.currentUserId = user.uid;
-                if (typeof window.onIgccAuthUpdated === "function") {
-                    window.onIgccAuthUpdated(user.uid);
-                }
-                recordPresenceHeartbeat(user.uid);
-            } else {
-                signInAnonymously(auth).catch((e) => {
-                    console.warn("Anonymous auth warning:", e.message);
+        // 1. Auth Listener & Per-Tab Anonymous Sign-In (browserSessionPersistence)
+        setPersistence(auth, browserSessionPersistence)
+            .catch(() => {})
+            .finally(() => {
+                onAuthStateChanged(auth, (user) => {
+                    if (user) {
+                        window.igccFirebase.currentUserId = user.uid;
+                        if (typeof window.onIgccAuthUpdated === "function") {
+                            window.onIgccAuthUpdated(user.uid);
+                        }
+                        recordPresenceHeartbeat(user.uid);
+                    } else {
+                        signInAnonymously(auth).catch((e) => {
+                            console.warn("Anonymous auth warning:", e.message);
+                        });
+                    }
                 });
+            });
+
+        window.addEventListener("pagehide", () => {
+            if (auth.currentUser) {
+                deleteDoc(doc(db, "active_users", auth.currentUser.uid)).catch(() => {});
             }
         });
 
@@ -266,7 +278,7 @@
             if (auth.currentUser) {
                 recordPresenceHeartbeat(auth.currentUser.uid);
             }
-        }, 120000);
+        }, 60000);
 
         // 2. Real-time Matches Listener (ordered by createdAt desc)
         try {

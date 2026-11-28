@@ -279,7 +279,7 @@ private fun MobileTopHeader(activeScorers: Int) {
             ) {
                 Box(modifier = Modifier.size(7.dp).clip(CircleShape).background(LiveGreen))
                 Text(
-                    text = "$activeScorers online",
+                    text = if (activeScorers == 1) "1 active user" else "$activeScorers active users",
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
                     color = ForestPrimary

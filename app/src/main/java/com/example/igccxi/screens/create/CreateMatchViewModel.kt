@@ -46,6 +46,7 @@ class CreateMatchViewModel @JvmOverloads constructor(
     fun onTeamAChange(name: String) = _uiState.update { it.copy(teamA = name) }
     fun onTeamBChange(name: String) = _uiState.update { it.copy(teamB = name) }
     fun onDateChange(date: String) = _uiState.update { it.copy(date = date) }
+    fun onTimeChange(time: String) = _uiState.update { it.copy(time = time) }
 
     fun swapTeams() = _uiState.update {
         it.copy(
@@ -316,6 +317,7 @@ class CreateMatchViewModel @JvmOverloads constructor(
                     teamA = teamA,
                     teamB = teamB,
                     date = state.date.trim(),
+                    time = state.time.trim(),
                     totalOvers = effectiveOvers,
                     playersPerTeam = totalBattersPerTeam,
                     tossWinner = actualTossWinner,

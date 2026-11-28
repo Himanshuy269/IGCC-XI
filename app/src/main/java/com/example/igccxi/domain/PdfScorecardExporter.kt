@@ -51,7 +51,8 @@ object PdfScorecardExporter {
             type = "application/pdf"
             putExtra(Intent.EXTRA_STREAM, uri)
             putExtra(Intent.EXTRA_SUBJECT, "Scorecard: ${match.teamA} v/s ${match.teamB}")
-            putExtra(Intent.EXTRA_TEXT, "Scorecard: ${match.teamA} v/s ${match.teamB} (${match.date})\nResult: ${match.result}")
+            val dateTime = match.formattedDateTime.ifBlank { match.date }
+            putExtra(Intent.EXTRA_TEXT, "Scorecard: ${match.teamA} v/s ${match.teamB} ($dateTime)\nResult: ${match.result}")
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
@@ -170,14 +171,22 @@ object PdfScorecardExporter {
         paint.color = COLOR_TEXT_MAIN
         paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
 
+        val dateTimeStr = match.formattedDateTime.ifBlank { match.date }
         val resultText = if (match.result.isNotBlank()) {
             val res = match.result.trim()
             if (res.endsWith(".")) res else "$res."
         } else {
             val toss = if (match.tossWinner.isNotBlank()) "Toss: ${match.tossWinner} chose to ${match.tossDecision}" else ""
-            "${match.totalOvers} Overs Match • ${match.date} ${if (toss.isNotEmpty()) "• $toss" else ""}"
+            "${match.totalOvers} Overs Match • $dateTimeStr ${if (toss.isNotEmpty()) "• $toss" else ""}"
         }
         canvas.drawText(resultText, LEFT_MARGIN, y, paint)
+
+        // When match has a completed result, draw the Match Date & Time on the right
+        if (match.result.isNotBlank() && dateTimeStr.isNotBlank()) {
+            paint.textAlign = Paint.Align.RIGHT
+            canvas.drawText(dateTimeStr, RIGHT_MARGIN, y, paint)
+            paint.textAlign = Paint.Align.LEFT
+        }
 
         return y + 9f
     }

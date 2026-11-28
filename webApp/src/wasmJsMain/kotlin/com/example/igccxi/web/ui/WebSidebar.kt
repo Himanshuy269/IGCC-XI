@@ -172,7 +172,7 @@ fun WebSidebar(
                             )
                         }
                         Text(
-                            text = "Active scorers",
+                            text = "Active users",
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
                             color = SlateDark

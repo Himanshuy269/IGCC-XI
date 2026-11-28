@@ -4,8 +4,8 @@ plugins {
     alias(libs.plugins.google.services)
 }
 
-val vCode = project.findProperty("versionCode")?.toString()?.toIntOrNull() ?: 10310
-val vName = project.findProperty("versionName")?.toString() ?: "1.3.10"
+val vCode = project.findProperty("versionCode")?.toString()?.toIntOrNull() ?: 10311
+val vName = project.findProperty("versionName")?.toString() ?: "1.3.11"
 
 android {
     namespace = "com.example.igccxi"

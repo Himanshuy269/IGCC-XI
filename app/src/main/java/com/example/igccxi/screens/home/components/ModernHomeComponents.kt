@@ -158,7 +158,7 @@ fun ModernHomeGreeting(
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = "$activeUsersCount active scorers",
+                            text = if (activeUsersCount == 1) "1 active user" else "$activeUsersCount active users",
                             fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = IgccTextPrimary
@@ -986,7 +986,7 @@ fun ModernHomeRecentResultsSection(
                                     modifier = Modifier.weight(2f)
                                 )
                                 Text(
-                                    text = match.date.ifBlank { "Recent" },
+                                    text = match.formattedDateTime.ifBlank { match.date.ifBlank { "Recent" } },
                                     fontSize = 12.sp,
                                     color = IgccTextSecondary,
                                     modifier = Modifier.weight(1.2f)
@@ -1042,7 +1042,7 @@ fun ModernHomeRecentResultsSection(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
                                     Text(
-                                        text = match.date.ifBlank { "Recent" },
+                                        text = match.formattedDateTime.ifBlank { match.date.ifBlank { "Recent" } },
                                         fontSize = 11.sp,
                                         color = IgccTextSecondary
                                     )

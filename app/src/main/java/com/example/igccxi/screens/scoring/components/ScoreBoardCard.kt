@@ -90,13 +90,24 @@ fun ScoreBoardCard(
                         } else {
                             match.currentBattingTeam.let { if (it.trim().length > 1) it.trim() else match.teamA }
                         }
-                        Text(
-                            text = displayBattingTeam.uppercase(),
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Black,
-                            color = Color.White,
-                            letterSpacing = 0.5.sp
-                        )
+                        Column {
+                            Text(
+                                text = displayBattingTeam.uppercase(),
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Black,
+                                color = Color.White,
+                                letterSpacing = 0.5.sp
+                            )
+                            val dateTimeStr = match.formattedDateTime.ifBlank { match.date }
+                            if (dateTimeStr.isNotBlank()) {
+                                Text(
+                                    text = dateTimeStr,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = Color.White.copy(alpha = 0.75f)
+                                )
+                            }
+                        }
                     }
 
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {

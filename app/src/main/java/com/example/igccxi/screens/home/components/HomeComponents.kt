@@ -375,7 +375,7 @@ fun CleanHeroBanner(
                             ) {}
                             Spacer(modifier = Modifier.width(5.dp))
                             Text(
-                                text = if (activeUsersCount == 1) "1 Active Scorer Online" else "$activeUsersCount Active Scorers Online",
+                                text = if (activeUsersCount == 1) "1 Active User Online" else "$activeUsersCount Active Users Online",
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = CricketSuccessGreen
@@ -905,7 +905,7 @@ fun ClubOverviewStatsCard(
                     modifier = Modifier.weight(1f)
                 )
                 StatMetricBox(
-                    title = "Active Scorers",
+                    title = "Active Users",
                     value = activeUsers.toString(),
                     icon = Icons.Default.People,
                     tint = CricketGold,
@@ -1026,7 +1026,7 @@ fun LatestMatchResultCard(
                     letterSpacing = 0.8.sp
                 )
                 Text(
-                    text = if (match.date.isNotEmpty()) match.date else "Completed",
+                    text = if (match.formattedDateTime.isNotEmpty()) match.formattedDateTime else if (match.date.isNotEmpty()) match.date else "Completed",
                     fontSize = 11.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

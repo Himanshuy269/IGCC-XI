@@ -2,6 +2,8 @@ package com.example.igccxi.domain.model
 
 import com.google.firebase.firestore.Exclude
 import com.google.firebase.firestore.PropertyName
+import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.Locale
 
 enum class BallType {
@@ -191,6 +193,7 @@ data class Match(
     val teamA: String = "",
     val teamB: String = "",
     val date: String = "", // Format: "YYYY-MM-DD" for easy filtering
+    val time: String = "", // Format: "hh:mm a" (e.g. "07:30 PM")
     val totalOvers: Int = 20,
     val playersPerTeam: Int = 11,
     val status: MatchStatus = MatchStatus.NOT_STARTED,
@@ -205,6 +208,31 @@ data class Match(
     val commonPlayerName: String = "", // Gully Cricket: Common player who bats and bowls for both teams
     val createdAt: Long = System.currentTimeMillis()
 ) {
+    @get:Exclude
+    val formattedTime: String
+        get() {
+            if (time.isNotBlank()) return time
+            return if (createdAt > 0L) {
+                try {
+                    SimpleDateFormat("hh:mm a", Locale.getDefault()).format(Date(createdAt))
+                } catch (_: Exception) {
+                    ""
+                }
+            } else ""
+        }
+
+    @get:Exclude
+    val formattedDateTime: String
+        get() {
+            val t = formattedTime
+            return when {
+                date.isNotBlank() && t.isNotBlank() -> "$date • $t"
+                date.isNotBlank() -> date
+                t.isNotBlank() -> t
+                else -> ""
+            }
+        }
+
     @get:Exclude
     val hasCommonPlayer: Boolean
         get() = commonPlayerName.trim().isNotEmpty()

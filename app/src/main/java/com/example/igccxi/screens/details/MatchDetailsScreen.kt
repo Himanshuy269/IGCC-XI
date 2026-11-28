@@ -279,8 +279,9 @@ fun MatchDetailsScreen(
                                     StatusBadge(status = match.status, isLive = match.isScorable)
                                     val sideInfo = if (match.playersPerTeam != 11) " • ${match.playersPerTeam}s" else ""
                                     val cmnInfo = if (match.hasCommonPlayer) " • CMN: ${match.commonPlayerName}" else ""
+                                    val dateTimeStr = match.formattedDateTime.ifBlank { match.date }
                                     Text(
-                                        text = "${match.totalOvers} Overs$sideInfo$cmnInfo • ${match.date}",
+                                        text = "${match.totalOvers} Overs$sideInfo$cmnInfo • $dateTimeStr",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = Color.White.copy(alpha = 0.9f),
                                         fontWeight = FontWeight.Bold
