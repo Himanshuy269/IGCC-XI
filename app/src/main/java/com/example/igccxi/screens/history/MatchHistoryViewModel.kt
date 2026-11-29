@@ -72,6 +72,11 @@ class MatchHistoryViewModel @JvmOverloads constructor(
         _userId
     ) { allMatches, date, query, statusFilter, uid ->
         val dates = allMatches.map { it.date }.filter { it.isNotEmpty() }.distinct().sortedDescending()
+        val dateCounts = allMatches
+            .map { it.date.trim() }
+            .filter { it.isNotEmpty() }
+            .groupingBy { it }
+            .eachCount()
 
         val liveCount = allMatches.count {
             it.status == MatchStatus.INNINGS_1 ||
@@ -108,6 +113,7 @@ class MatchHistoryViewModel @JvmOverloads constructor(
             selectedDate = date,
             searchQuery = query,
             availableDates = dates,
+            matchDatesWithCounts = dateCounts,
             todayDate = todayFormatted,
             yesterdayDate = yesterdayFormatted,
             currentUserId = uid,

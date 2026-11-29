@@ -56,6 +56,9 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -74,6 +77,7 @@ import com.example.igccxi.ui.components.CommonPlayerBadge
 import com.example.igccxi.ui.components.PlayerAutocompleteTextField
 import com.example.igccxi.ui.components.AddProfilePhotoDialog
 import com.example.igccxi.ui.components.PlayerProfilesDirectoryDialog
+import com.example.igccxi.ui.components.MatchCalendarDialog
 import com.example.igccxi.ui.theme.CommonPlayerBlue
 import com.example.igccxi.ui.theme.CommonPlayerBlueContainer
 import com.example.igccxi.ui.theme.CommonPlayerBlueText
@@ -90,9 +94,22 @@ fun CreateMatchScreen(
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val scrollState = rememberScrollState()
+    var showCalendarDialog by remember { mutableStateOf(false) }
 
     val teamAName = uiState.teamA.ifEmpty { "Team A" }
     val teamBName = uiState.teamB.ifEmpty { "Team B" }
+
+    if (showCalendarDialog) {
+        MatchCalendarDialog(
+            selectedDate = uiState.date,
+            matchDatesWithCounts = uiState.matchDatesWithCounts,
+            onDateSelected = { selected ->
+                viewModel.onDateChange(selected)
+                showCalendarDialog = false
+            },
+            onDismiss = { showCalendarDialog = false }
+        )
+    }
 
     Box(
         modifier = Modifier
@@ -704,7 +721,17 @@ fun CreateMatchScreen(
                                 modifier = Modifier.fillMaxWidth(),
                                 singleLine = true,
                                 leadingIcon = {
-                                    Icon(Icons.Default.CalendarToday, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    IconButton(
+                                        onClick = { showCalendarDialog = true },
+                                        modifier = Modifier.size(24.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.CalendarToday,
+                                            contentDescription = "Pick Date from Calendar",
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
                                 },
                                 shape = RoundedCornerShape(12.dp)
                             )

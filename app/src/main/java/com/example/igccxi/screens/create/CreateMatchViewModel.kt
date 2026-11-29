@@ -9,6 +9,7 @@ import com.example.igccxi.data.repository.RepositoryProvider
 import com.example.igccxi.domain.ScoringEngine
 import com.example.igccxi.domain.model.Match
 import com.example.igccxi.domain.usecase.CreateMatchUseCase
+import com.example.igccxi.domain.usecase.GetMatchesUseCase
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -29,6 +30,7 @@ import kotlinx.coroutines.launch
 class CreateMatchViewModel @JvmOverloads constructor(
     application: Application,
     private val createMatchUseCase: CreateMatchUseCase = RepositoryProvider.provideCreateMatchUseCase(application),
+    private val getMatchesUseCase: GetMatchesUseCase = RepositoryProvider.provideGetMatchesUseCase(application),
     private val playerProfileRepository: LocalPlayerProfileRepository = RepositoryProvider.getPlayerProfileRepository(application)
 ) : AndroidViewModel(application) {
 
@@ -39,6 +41,16 @@ class CreateMatchViewModel @JvmOverloads constructor(
         viewModelScope.launch {
             playerProfileRepository.observeProfiles().collect { profiles ->
                 _uiState.update { it.copy(allProfiles = profiles) }
+            }
+        }
+        viewModelScope.launch {
+            getMatchesUseCase().collect { matches ->
+                val dateCounts = matches
+                    .map { it.date.trim() }
+                    .filter { it.isNotEmpty() }
+                    .groupingBy { it }
+                    .eachCount()
+                _uiState.update { it.copy(matchDatesWithCounts = dateCounts) }
             }
         }
     }

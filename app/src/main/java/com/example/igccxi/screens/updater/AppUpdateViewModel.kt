@@ -72,18 +72,13 @@ class AppUpdateViewModel @JvmOverloads constructor(
     fun startDownload() {
         val updateInfo = _uiState.value.updateInfo ?: return
         val url = updateInfo.downloadUrl
-        if (url.isBlank()) {
-            _uiState.update {
-                it.copy(downloadState = UpdateDownloadState.Error("No download URL provided in update manifest."))
-            }
-            return
-        }
+        openUpdateInBrowser(url)
+    }
 
-        viewModelScope.launch {
-            downloadAppUpdateUseCase(url).collect { state ->
-                _uiState.update { it.copy(downloadState = state) }
-            }
-        }
+    fun openUpdateInBrowser(url: String = "") {
+        val targetUrl = url.ifBlank { _uiState.value.updateInfo?.downloadUrl ?: "https://github.com/Himanshuy269/IGCC-XI/releases/latest" }
+        installAppUpdateUseCase.openUpdateInBrowser(targetUrl)
+        _uiState.update { it.copy(showUpdateDialog = false) }
     }
 
     fun installDownloadedApk(apkFile: File) {

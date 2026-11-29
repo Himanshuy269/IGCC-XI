@@ -48,6 +48,7 @@ import com.example.igccxi.screens.history.components.ModernDateFilterPills
 import com.example.igccxi.screens.history.components.ModernScorecardMatchCard
 import com.example.igccxi.screens.history.components.ModernScorecardSearchBar
 import com.example.igccxi.screens.history.components.ModernStatusSegmentBar
+import com.example.igccxi.ui.components.MatchCalendarDialog
 import com.example.igccxi.screens.updater.AppUpdateViewModel
 import com.example.igccxi.ui.components.AddProfilePhotoDialog
 import com.example.igccxi.ui.components.IgccAppHeader
@@ -83,40 +84,21 @@ fun MatchHistoryScreen(
     var showPlayerProfilesDialog by remember { mutableStateOf(false) }
     var editingProfileForPlayer by remember { mutableStateOf<String?>(null) }
 
-    // Date Picker Dialog
+    // Cricket Match Calendar Dialog with marked match dates
     if (showDatePicker) {
-        val datePickerState = rememberDatePickerState(
-            initialSelectedDateMillis = System.currentTimeMillis()
-        )
-
-        DatePickerDialog(
-            onDismissRequest = { showDatePicker = false },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        showDatePicker = false
-                        datePickerState.selectedDateMillis?.let { utcMillis ->
-                            val calendar = Calendar.getInstance(TimeZone.getTimeZone("UTC"))
-                            calendar.timeInMillis = utcMillis
-                            val sdf = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).apply {
-                                timeZone = TimeZone.getTimeZone("UTC")
-                            }
-                            val formattedDate = sdf.format(calendar.time)
-                            viewModel.onDateSelected(formattedDate)
-                        }
-                    }
-                ) {
-                    Text("Select Date", fontWeight = FontWeight.Bold)
-                }
+        MatchCalendarDialog(
+            selectedDate = uiState.selectedDate,
+            matchDatesWithCounts = uiState.matchDatesWithCounts,
+            onDateSelected = { date ->
+                viewModel.onDateSelected(date)
+                showDatePicker = false
             },
-            dismissButton = {
-                TextButton(onClick = { showDatePicker = false }) {
-                    Text("Cancel")
-                }
-            }
-        ) {
-            DatePicker(state = datePickerState)
-        }
+            onClearFilter = {
+                viewModel.onDateSelected("")
+                showDatePicker = false
+            },
+            onDismiss = { showDatePicker = false }
+        )
     }
 
     BoxWithConstraints(

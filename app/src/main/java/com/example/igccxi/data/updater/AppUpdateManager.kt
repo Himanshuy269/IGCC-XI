@@ -426,61 +426,26 @@ class AppUpdateManager(
         }
     }.flowOn(Dispatchers.IO)
 
-    override fun canRequestPackageInstalls(): Boolean {
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            context.packageManager.canRequestPackageInstalls()
-        } else {
-            true
+    override fun openUpdateInBrowser(url: String) {
+        try {
+            val targetUrl = if (url.isNotBlank()) url else "https://github.com/$GITHUB_OWNER/$GITHUB_REPO/releases/latest"
+            val browserIntent = Intent(Intent.ACTION_VIEW, Uri.parse(targetUrl)).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(browserIntent)
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to launch browser update link: ${e.message}")
         }
     }
 
+    override fun canRequestPackageInstalls(): Boolean = true
+
     override fun launchInstallPermissionSettings() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val intent = Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES).apply {
-                data = Uri.parse("package:${context.packageName}")
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
-            context.startActivity(intent)
-        }
+        openUpdateInBrowser("https://github.com/$GITHUB_OWNER/$GITHUB_REPO/releases/latest")
     }
 
     override fun installApk(apkFile: File): Result<Unit> {
-        return try {
-            if (!apkFile.exists() || apkFile.length() == 0L) {
-                return Result.failure(IllegalStateException("Downloaded APK file is empty or does not exist"))
-            }
-
-            val contentUri = FileProvider.getUriForFile(
-                context,
-                "${context.packageName}.fileprovider",
-                apkFile
-            )
-
-            val installIntent = Intent(Intent.ACTION_VIEW).apply {
-                setDataAndType(contentUri, "application/vnd.android.package-archive")
-                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
-
-            // Explicitly grant read permissions to all intent handlers (package installers)
-            val resolveInfoList = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                context.packageManager.queryIntentActivities(
-                    installIntent,
-                    PackageManager.ResolveInfoFlags.of(PackageManager.MATCH_DEFAULT_ONLY.toLong())
-                )
-            } else {
-                @Suppress("DEPRECATION")
-                context.packageManager.queryIntentActivities(installIntent, PackageManager.MATCH_DEFAULT_ONLY)
-            }
-            for (resolveInfo in resolveInfoList) {
-                val targetPackage = resolveInfo.activityInfo.packageName
-                context.grantUriPermission(targetPackage, contentUri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            }
-
-            context.startActivity(installIntent)
-            Result.success(Unit)
-        } catch (e: Exception) {
-            Result.failure(e)
-        }
+        openUpdateInBrowser("https://github.com/$GITHUB_OWNER/$GITHUB_REPO/releases/latest")
+        return Result.success(Unit)
     }
 }

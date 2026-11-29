@@ -295,54 +295,18 @@ fun AppUpdateDialog(
             }
         },
         confirmButton = {
-            when (downloadState) {
-                is UpdateDownloadState.Idle -> {
-                    Button(
-                        onClick = onStartDownload,
-                        colors = ButtonDefaults.buttonColors(containerColor = CricketGreenPrimary),
-                        shape = RoundedCornerShape(12.dp)
-                    ) {
-                        Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Download Update", fontWeight = FontWeight.Bold)
-                    }
-                }
-                is UpdateDownloadState.Downloading -> {
-                    // Disabled while downloading
-                    Button(
-                        onClick = {},
-                        enabled = false,
-                        shape = RoundedCornerShape(12.dp)
-                    ) {
-                        Text("Downloading (${downloadState.progressPercent}%)...")
-                    }
-                }
-                is UpdateDownloadState.ReadyToInstall -> {
-                    Button(
-                        onClick = { onInstallApk(downloadState.apkFile) },
-                        colors = ButtonDefaults.buttonColors(containerColor = CricketSuccessGreen),
-                        shape = RoundedCornerShape(12.dp)
-                    ) {
-                        Icon(Icons.Default.InstallMobile, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Install Update Now", fontWeight = FontWeight.ExtraBold)
-                    }
-                }
-                is UpdateDownloadState.Error -> {
-                    Button(
-                        onClick = onStartDownload,
-                        colors = ButtonDefaults.buttonColors(containerColor = CricketGreenPrimary),
-                        shape = RoundedCornerShape(12.dp)
-                    ) {
-                        Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Retry Download", fontWeight = FontWeight.Bold)
-                    }
-                }
+            Button(
+                onClick = onStartDownload,
+                colors = ButtonDefaults.buttonColors(containerColor = CricketGreenPrimary),
+                shape = RoundedCornerShape(12.dp)
+            ) {
+                Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(modifier = Modifier.width(6.dp))
+                Text("Update Now", fontWeight = FontWeight.Bold)
             }
         },
         dismissButton = {
-            if (!isMandatory && downloadState !is UpdateDownloadState.Downloading) {
+            if (!isMandatory) {
                 TextButton(onClick = onDismiss) {
                     Text("Later", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }

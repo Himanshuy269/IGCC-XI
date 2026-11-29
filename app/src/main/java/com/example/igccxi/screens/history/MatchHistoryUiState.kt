@@ -20,6 +20,7 @@ data class MatchHistoryUiState(
     val selectedDate: String = "", // Empty indicates "All Dates"
     val searchQuery: String = "",
     val availableDates: List<String> = emptyList(),
+    val matchDatesWithCounts: Map<String, Int> = emptyMap(),
     val todayDate: String = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date()),
     val yesterdayDate: String = "",
     val tomorrowDate: String = run {

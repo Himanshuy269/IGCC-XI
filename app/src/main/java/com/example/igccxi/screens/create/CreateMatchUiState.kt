@@ -25,6 +25,7 @@ data class CreateMatchUiState(
     val bowlerName: String = "",
     val isSubmitting: Boolean = false,
     val errorMessage: String? = null,
+    val matchDatesWithCounts: Map<String, Int> = emptyMap(),
     val allProfiles: List<PlayerProfile> = emptyList(),
     val editingProfileForPlayer: String? = null,
     val showDirectoryDialog: Boolean = false

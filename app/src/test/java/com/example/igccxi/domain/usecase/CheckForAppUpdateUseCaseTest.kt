@@ -23,6 +23,7 @@ class FakeAppUpdateRepository(
     override fun getCurrentVersionCode(): Int = currentCode
     override fun getCurrentVersionName(): String = currentName
     override suspend fun fetchLatestUpdateInfo(): AppUpdateInfo? = updateInfoToReturn
+    override fun openUpdateInBrowser(url: String) {}
     override fun downloadUpdateApk(downloadUrl: String): Flow<UpdateDownloadState> = emptyFlow()
     override fun canRequestPackageInstalls(): Boolean = true
     override fun launchInstallPermissionSettings() {}

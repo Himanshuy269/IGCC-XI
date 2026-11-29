@@ -12,6 +12,7 @@ interface AppUpdateRepository {
     fun getCurrentVersionCode(): Int
     fun getCurrentVersionName(): String
     suspend fun fetchLatestUpdateInfo(): AppUpdateInfo?
+    fun openUpdateInBrowser(url: String)
     fun downloadUpdateApk(downloadUrl: String): Flow<UpdateDownloadState>
     fun canRequestPackageInstalls(): Boolean
     fun launchInstallPermissionSettings()
